@@ -16,6 +16,12 @@ interface Reminder {
   follow_up_at: string | null; status: string; overdue: boolean;
 }
 
+// Page badalne par purana data turant dikhao, background mein refresh karo
+const dashCache: {
+  leads?: Lead[]; spends?: Spend[];
+  brand?: { name: string; logo: string; color: string };
+} = {};
+
 function parseNotes(notes: string | null): Record<string, string> {
   const result: Record<string, string> = {};
   if (!notes) return result;
@@ -116,7 +122,7 @@ function smoothPath(pts: { x: number; y: number }[]) {
   return d;
 }
 
-/* ---------- Follow-up reminder popup (shows once per session on login) ---------- */
+/* ---------- Date range picker ---------- */
 function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: RangeSel) => void }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(() => new Date(range.start.getFullYear(), range.start.getMonth(), 1));
@@ -203,34 +209,48 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
   );
 }
 
-/* ---------- App shell: dark sidebar (desktop) + top bar ---------- */
+/* ---------- Page ---------- */
 export default function DashboardPage() {
   const router = useRouter();
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [spends, setSpends] = useState<Spend[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [ready, setReady] = useState(false);
+  const [leads, setLeads] = useState<Lead[]>(dashCache.leads || []);
+  const [spends, setSpends] = useState<Spend[]>(dashCache.spends || []);
+  const [loading, setLoading] = useState(!dashCache.leads);
+  const [ready, setReady] = useState(!!dashCache.leads);
   const [sourceFilter, setSourceFilter] = useState("");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [hoverSrc, setHoverSrc] = useState<string | null>(null);
   const [roasOpen, setRoasOpen] = useState(false);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [showReminderPopup, setShowReminderPopup] = useState(false);
-  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
+  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>(dashCache.brand || { name: "", logo: "", color: "#111827" });
   const [range, setRange] = useState<RangeSel>(() => {
     const n = new Date();
     return { start: new Date(n.getFullYear(), n.getMonth(), 1), end: new Date(n.getFullYear(), n.getMonth() + 1, 1), label: "This Month" };
   });
 
-  function loadLeads() { return api.get("/leads/?limit=500").then((r) => setLeads(r.data.items || [])); }
-  function loadSpends() { return api.get("/leads/spends").then((r) => setSpends(r.data || [])).catch(() => {}); }
+  function loadLeads() {
+    return api.get("/leads/?limit=500").then((r) => {
+      const items = r.data.items || [];
+      dashCache.leads = items;
+      setLeads(items);
+    });
+  }
+  function loadSpends() {
+    return api.get("/leads/spends").then((r) => {
+      const d = r.data || [];
+      dashCache.spends = d;
+      setSpends(d);
+    }).catch(() => {});
+  }
   function loadTenant() {
     return api.get("/tenant/me").then((r) => {
-      setBrand({
+      const b = {
         name: r.data.brand_name || r.data.name || "",
         logo: r.data.logo_url || "",
         color: r.data.accent_color || "#111827",
-      });
+      };
+      dashCache.brand = b;
+      setBrand(b);
     }).catch(() => {});
   }
   function loadReminders() {
@@ -254,7 +274,28 @@ export default function DashboardPage() {
     Promise.all([loadLeads(), loadSpends()]).catch(() => router.push("/login")).finally(() => { setLoading(false); setTimeout(() => setReady(true), 60); });
   }, []);
 
-  if (loading) return <div className="flex items-center justify-center min-h-screen text-zinc-400 text-sm bg-[#f6f6f7]">Loading dashboard...</div>;
+  // Pehli baar load: sidebar rehta hai, content mein skeleton dikhta hai
+  if (loading) {
+    return (
+      <AppShell brand={brand} active="/dashboard" router={router}
+        onLogout={() => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); }}
+        isAdmin={typeof window !== "undefined" && localStorage.getItem("role") !== "member"}>
+        <div className="bg-white/90 border-b border-zinc-200/70 px-4 sm:px-6 py-3">
+          <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900">Dashboard</h1>
+        </div>
+        <div className="px-4 sm:px-6 py-5 max-w-[1600px] w-full mx-auto animate-pulse">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-[92px] rounded-xl bg-zinc-200/60" />)}
+          </div>
+          <div className="h-40 rounded-xl bg-zinc-200/60 mb-4" />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <div className="lg:col-span-2 h-72 rounded-xl bg-zinc-200/60" />
+            <div className="h-72 rounded-xl bg-zinc-200/60" />
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
 
   const periodLeads = leads.filter((l) => { const d = new Date(l.created_at); return d >= range.start && d < range.end; });
   const filtered = sourceFilter ? periodLeads.filter((l) => l.source === sourceFilter) : periodLeads;
@@ -570,7 +611,7 @@ export default function DashboardPage() {
 
 function KpiCard({ label, icon, accent = "text-zinc-900", delta, children }: { label: string; icon: React.ReactNode; accent?: string; delta?: number | null; children: React.ReactNode }) {
   return (
-    <div className="bg-white border border-zinc-200/70 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] hover:shadow-md hover:-tranzinc-y-0.5 transition duration-200">
+    <div className="bg-white border border-zinc-200/70 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] hover:shadow-md hover:-translate-y-0.5 transition duration-200">
       <div className="flex items-center justify-between mb-3">
         <span className="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">{label}</span>
         <span className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><Icon d={icon} size={15} /></span>
