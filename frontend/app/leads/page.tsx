@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import AppShell from "@/components/AppShell";
+import { initials } from "@/components/icons";
 
 const statusColors: Record<string, string> = {
   new: "bg-blue-50 text-blue-700 border border-blue-200",
@@ -175,39 +177,39 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
   function inR(d: Date) { if (!tStart || !effEnd) return false; const lo = tStart < effEnd ? tStart : effEnd, hi = tStart < effEnd ? effEnd : tStart; return d > lo && d < hi; }
   return (
     <div className="relative inline-block">
-      <button onClick={openPicker} className="flex items-center gap-2 border border-slate-300 rounded px-3 py-1.5 text-[13px] bg-white font-medium text-slate-700 hover:border-slate-400 transition">
-        <Icon d={ic.calendar} size={13} className="text-slate-500" /><span>{range.label}</span><span className="text-slate-400 text-[10px]">▾</span>
+      <button onClick={openPicker} className="flex items-center gap-2 border border-zinc-300 rounded px-3 py-1.5 text-[13px] bg-white font-medium text-zinc-700 hover:border-zinc-400 transition">
+        <Icon d={ic.calendar} size={13} className="text-zinc-500" /><span>{range.label}</span><span className="text-zinc-400 text-[10px]">▾</span>
       </button>
       {open && (<>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <div className="absolute z-50 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl flex overflow-hidden" style={{ minWidth: 480 }}>
-          <div className="w-40 border-r border-slate-100 py-2 max-h-[340px] overflow-y-auto">
+        <div className="absolute z-50 mt-1 bg-white border border-zinc-200 rounded-lg shadow-xl flex overflow-hidden" style={{ minWidth: 480 }}>
+          <div className="w-40 border-r border-zinc-100 py-2 max-h-[340px] overflow-y-auto">
             {presets.map((p) => (
               <button key={p.id} onClick={() => pickPreset(p.id)}
-                className={`w-full text-left px-4 py-1.5 text-[13px] hover:bg-slate-50 transition ${range.label === p.label ? "bg-slate-100 text-slate-900 font-medium" : "text-slate-600"}`}>{p.label}</button>
+                className={`w-full text-left px-4 py-1.5 text-[13px] hover:bg-zinc-50 transition ${range.label === p.label ? "bg-zinc-100 text-zinc-900 font-medium" : "text-zinc-600"}`}>{p.label}</button>
             ))}
           </div>
           <div className="p-4" style={{ width: 320 }}>
             <div className="flex items-center justify-between mb-3">
-              <button onClick={() => setView(new Date(y, mo - 1, 1))} className="w-7 h-7 rounded hover:bg-slate-100 text-slate-600">‹</button>
-              <span className="text-[13px] font-semibold text-slate-800">{MONTHS[mo]} {y}</span>
-              <button onClick={() => setView(new Date(y, mo + 1, 1))} className="w-7 h-7 rounded hover:bg-slate-100 text-slate-600">›</button>
+              <button onClick={() => setView(new Date(y, mo - 1, 1))} className="w-7 h-7 rounded hover:bg-zinc-100 text-zinc-600">‹</button>
+              <span className="text-[13px] font-semibold text-zinc-800">{MONTHS[mo]} {y}</span>
+              <button onClick={() => setView(new Date(y, mo + 1, 1))} className="w-7 h-7 rounded hover:bg-zinc-100 text-zinc-600">›</button>
             </div>
             <div className="grid grid-cols-7 gap-y-1 text-center">
-              {WEEKDAYS.map((w, i) => (<div key={i} className="text-[10px] text-slate-400 font-medium pb-1">{w}</div>))}
+              {WEEKDAYS.map((w, i) => (<div key={i} className="text-[10px] text-zinc-400 font-medium pb-1">{w}</div>))}
               {cells.map((d, i) => {
                 if (!d) return <div key={i} />;
                 const isStart = tStart && sameDay(d, tStart), isEnd = tEnd && sameDay(d, tEnd);
                 const future = d > today, between = inR(d);
-                let cls = "text-slate-700 hover:bg-slate-100";
-                if (future) cls = "text-slate-300 cursor-default";
-                else if (isStart || isEnd) cls = "bg-slate-800 text-white font-semibold";
-                else if (between) cls = "bg-slate-100 text-slate-800";
+                let cls = "text-zinc-700 hover:bg-zinc-100";
+                if (future) cls = "text-zinc-300 cursor-default";
+                else if (isStart || isEnd) cls = "bg-zinc-900 text-white font-semibold";
+                else if (between) cls = "bg-zinc-100 text-zinc-800";
                 return (<button key={i} disabled={future} onClick={() => clickDay(d)} onMouseEnter={() => setHover(d)}
                   className={`mx-auto w-8 h-8 rounded text-xs flex items-center justify-center transition ${cls}`}>{d.getDate()}</button>);
               })}
             </div>
-            {tStart && !tEnd && <p className="text-[10px] text-slate-400 mt-3 text-center">Select end date</p>}
+            {tStart && !tEnd && <p className="text-[10px] text-zinc-400 mt-3 text-center">Select end date</p>}
           </div>
         </div>
       </>)}
@@ -491,7 +493,7 @@ export default function LeadsPage() {
     const now = new Date();
     const isOverdue = due < now;
     const isToday = due.toDateString() === now.toDateString();
-    let cls = "bg-slate-100 text-slate-600";
+    let cls = "bg-zinc-100 text-zinc-600";
     let label = due.toLocaleDateString();
     if (isOverdue) { cls = "bg-red-50 text-red-700 border border-red-200"; label = "Overdue"; }
     else if (isToday) { cls = "bg-amber-50 text-amber-800 border border-amber-200"; label = "Due today"; }
@@ -509,7 +511,7 @@ export default function LeadsPage() {
   }).length;
 
   if (loading)
-    return <div className="flex items-center justify-center min-h-screen text-slate-400 text-sm bg-[#f4f5f7]">Loading...</div>;
+    return <div className="flex items-center justify-center min-h-screen text-zinc-400 text-sm bg-[#f6f6f7]">Loading...</div>;
 
   const duplicateIds = buildDuplicateMap();
 
@@ -546,77 +548,34 @@ export default function LeadsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f4f5f7] flex">
-      {/* Sidebar — desktop */}
-      <aside className="hidden lg:flex flex-col w-52 shrink-0 bg-[#1b2431] text-slate-300 sticky top-0 h-screen">
-        <div className="px-4 py-4 border-b border-white/10 flex items-center gap-2.5 min-h-[57px]">
-          {brand.logo ? <img src={brand.logo} alt="" className="h-7 w-7 rounded object-cover shrink-0" onError={(e: any) => { e.target.style.display = "none"; }} /> : null}
-          <span className="text-[13px] font-semibold text-white truncate leading-tight">{brand.name || "CRM"}</span>
-        </div>
-        <nav className="flex-1 py-3">
-          {nav.map((n) => {
-            const isActive = n.path === "/leads";
-            return (
-              <button key={n.path} onClick={() => router.push(n.path)}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 text-[13px] font-medium transition border-l-2 ${isActive ? "bg-white/10 text-white" : "border-transparent text-slate-400 hover:bg-white/5 hover:text-slate-200"}`}
-                style={isActive ? { borderColor: brand.color === "#111827" ? "#3b82f6" : brand.color } : undefined}>
-                <Icon d={n.icon} size={15} />{n.label}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="border-t border-white/10 p-3">
-          <button onClick={logout} className="w-full flex items-center gap-3 px-2 py-2 text-[13px] text-slate-400 hover:text-white rounded hover:bg-white/5 transition">
-            <Icon d={ic.logout} size={15} />Sign out
-          </button>
-          <p className="text-[10px] text-slate-500 px-2 pt-2">Powered by Brandbanalo</p>
-        </div>
-      </aside>
-
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Mobile header */}
-        <header className="lg:hidden bg-[#1b2431] text-white sticky top-0 z-30">
-          <div className="px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {brand.logo ? <img src={brand.logo} alt="" className="h-7 w-7 rounded object-cover shrink-0" onError={(e: any) => { e.target.style.display = "none"; }} /> : null}
-              <span className="text-sm font-semibold truncate">{brand.name || "CRM"}</span>
-            </div>
-            <div className="flex items-center gap-4">
-              <button onClick={() => setShowReminders((v) => !v)} className="relative text-slate-300 hover:text-white">
-                <Icon d={ic.bell} size={16} />
-                {reminders.length > 0 && (
-                  <span className={`absolute -top-2 -right-2 text-[9px] text-white rounded-full px-1 py-0.5 min-w-[15px] text-center ${overdueCount > 0 ? "bg-red-600" : "bg-amber-500"}`}>{reminders.length}</span>
-                )}
-              </button>
-              <button onClick={logout} className="text-slate-300 hover:text-white"><Icon d={ic.logout} size={16} /></button>
-            </div>
-          </div>
-          <nav className="px-2 flex gap-1 overflow-x-auto border-t border-white/10">
-            {nav.map((n) => (
-              <button key={n.path} onClick={() => router.push(n.path)}
-                className={`px-3 py-2 text-[13px] font-medium whitespace-nowrap border-b-2 ${n.path === "/leads" ? "border-blue-400 text-white" : "border-transparent text-slate-400"}`}>{n.label}</button>
-            ))}
-          </nav>
-        </header>
+    <AppShell brand={brand} active="/leads" onLogout={logout} isAdmin={isAdmin}
+      mobileActions={
+        <button onClick={() => setShowReminders((v) => !v)} className="relative text-zinc-300 hover:text-white" aria-label="Follow-ups">
+          <Icon d={ic.bell} size={17} />
+          {reminders.length > 0 && (
+            <span className={`absolute -top-2 -right-2 text-[9px] text-white rounded-full px-1 py-0.5 min-w-[15px] text-center ${overdueCount > 0 ? "bg-red-600" : "bg-amber-500"}`}>{reminders.length}</span>
+          )}
+        </button>
+      }>
 
         {/* Page top bar */}
-        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 z-20">
-          <h1 className="text-[15px] font-semibold text-slate-800 mr-1">Leads</h1>
+        <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 z-20">
+          <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 mr-1">Leads</h1>
           <div className="flex items-center gap-1.5 flex-wrap">
             {visibleTabs.map((tab) => {
               const isActive = sourceFilter === tab.id;
               return (
                 <button key={tab.id} onClick={() => setSourceFilter(tab.id)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-medium border transition ${isActive ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-600 border-slate-300 hover:border-slate-400"}`}>
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-medium border transition ${isActive ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-zinc-600 border-zinc-300 hover:border-zinc-400"}`}>
                   {tab.dot && <span className="w-1.5 h-1.5 rounded-full" style={{ background: isActive ? "#fff" : tab.dot }} />}
                   <span>{tab.label}</span>
-                  <span className={`tabular-nums ${isActive ? "text-white/70" : "text-slate-400"}`}>{getTabCount(tab.id)}</span>
+                  <span className={`tabular-nums ${isActive ? "text-white/70" : "text-zinc-400"}`}>{getTabCount(tab.id)}</span>
                 </button>
               );
             })}
           </div>
           <div className="ml-auto hidden lg:block">
-            <button onClick={() => setShowReminders((v) => !v)} className="relative text-slate-500 hover:text-slate-800 p-1" title="Follow-up reminders">
+            <button onClick={() => setShowReminders((v) => !v)} className="relative text-zinc-500 hover:text-zinc-800 p-1" title="Follow-up reminders">
               <Icon d={ic.bell} size={17} />
               {reminders.length > 0 && (
                 <span className={`absolute -top-1 -right-1 text-[9px] text-white rounded-full px-1 py-0.5 min-w-[15px] text-center ${overdueCount > 0 ? "bg-red-600" : "bg-amber-500"}`}>{reminders.length}</span>
@@ -644,13 +603,13 @@ export default function LeadsPage() {
 
           {/* Reminders panel */}
           {showReminders && (
-            <div className="mb-3 rounded-md border border-slate-200 bg-white p-4">
+            <div className="mb-3 rounded-md border border-zinc-200 bg-white p-4">
               <div className="flex justify-between items-center mb-2">
-                <h3 className="font-semibold text-[13px] text-slate-800">Pending Follow-ups ({reminders.length})</h3>
-                <button onClick={() => setShowReminders(false)} className="text-xs text-slate-500 hover:underline">Close</button>
+                <h3 className="font-semibold text-[13px] text-zinc-800">Pending Follow-ups ({reminders.length})</h3>
+                <button onClick={() => setShowReminders(false)} className="text-xs text-zinc-500 hover:underline">Close</button>
               </div>
               {reminders.length === 0 ? (
-                <p className="text-[13px] text-slate-400 py-2">No follow-ups scheduled. Set one from any lead's detail view.</p>
+                <p className="text-[13px] text-zinc-400 py-2">No follow-ups scheduled. Set one from any lead's detail view.</p>
               ) : (
                 <div className="space-y-1 max-h-72 overflow-y-auto">
                   {reminders.map((r) => {
@@ -659,19 +618,19 @@ export default function LeadsPage() {
                     return (
                       <div
                         key={r.id}
-                        className={`flex items-center justify-between text-[13px] px-3 py-2 rounded ${overdue ? "bg-red-50" : "bg-slate-50"}`}
+                        className={`flex items-center justify-between text-[13px] px-3 py-2 rounded ${overdue ? "bg-red-50" : "bg-zinc-50"}`}
                       >
                         <div>
                           <span className="font-medium">{r.name || "Unknown"}</span>
-                          <span className="text-slate-500 ml-2">{r.phone}</span>
+                          <span className="text-zinc-500 ml-2">{r.phone}</span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className={`text-xs ${overdue ? "text-red-700 font-medium" : "text-slate-600"}`}>
+                          <span className={`text-xs ${overdue ? "text-red-700 font-medium" : "text-zinc-600"}`}>
                             {due ? due.toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
                             {overdue && " (overdue)"}
                           </span>
                           {r.phone && (
-                            <a href={`tel:${r.phone}`} onClick={(e) => e.stopPropagation()} className="text-white bg-slate-700 hover:bg-slate-600 p-1.5 rounded transition"><Icon d={ic.phone} size={11} /></a>
+                            <a href={`tel:${r.phone}`} onClick={(e) => e.stopPropagation()} className="text-white bg-zinc-700 hover:bg-zinc-600 p-1.5 rounded transition"><Icon d={ic.phone} size={11} /></a>
                           )}
                         </div>
                       </div>
@@ -683,11 +642,11 @@ export default function LeadsPage() {
           )}
 
           {/* Filter bar — calendar date range + search + status + actions */}
-          <div className="bg-white border border-slate-200 rounded-md p-2.5 mb-3 flex flex-wrap gap-2 items-center">
+          <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-2.5 mb-3 flex flex-wrap gap-2 items-center">
             <DateRangePicker range={range} onChange={(r) => setRange(r)} />
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+            <div className="h-5 w-px bg-zinc-200 hidden sm:block" />
             <Input placeholder="Search name, phone, email..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs h-8 text-[13px]" />
-            <select className="border border-slate-300 rounded px-2.5 py-1.5 text-[13px] bg-white text-slate-700" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <select className="border border-zinc-300 rounded px-2.5 py-1.5 text-[13px] bg-white text-zinc-700" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">All statuses</option>
               <option value="new">New</option>
               <option value="contacted">Contacted</option>
@@ -701,15 +660,15 @@ export default function LeadsPage() {
             </div>
           </div>
 
-          <p className="text-slate-500 text-[12px] mb-2">
+          <p className="text-zinc-500 text-[12px] mb-2">
             Showing {displayLeads.length} of {total} leads
-            {sourceFilter ? <span className="ml-2 text-slate-700 font-medium">· {SOURCE_TABS.find((t) => t.id === sourceFilter)?.label}</span> : null}
-            <span className="ml-2 text-slate-700 font-medium">· {range.label}</span>
+            {sourceFilter ? <span className="ml-2 text-zinc-700 font-medium">· {SOURCE_TABS.find((t) => t.id === sourceFilter)?.label}</span> : null}
+            <span className="ml-2 text-zinc-700 font-medium">· {range.label}</span>
             {duplicateIds.size > 0 && <span className="ml-2 text-amber-700">· {duplicateIds.size} possible duplicate{duplicateIds.size > 1 ? "s" : ""}</span>}
           </p>
 
           {showForm && (
-            <div className="bg-white border border-slate-200 rounded-md p-4 mb-3 grid grid-cols-2 gap-3">
+            <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4 mb-3 grid grid-cols-2 gap-3">
               <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               <Input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               <Input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -719,24 +678,24 @@ export default function LeadsPage() {
             </div>
           )}
 
-          <div className="bg-white rounded-md border border-slate-200 overflow-x-auto">
+          <div className="bg-white rounded-xl border border-zinc-200/70 shadow-[0_1px_2px_rgba(16,16,16,0.04)] overflow-x-auto">
             <table className="w-full text-[13px]">
-              <thead className="bg-slate-50 border-b border-slate-200">
+              <thead className="bg-zinc-50 border-b border-zinc-200">
                 <tr className="text-[11px] uppercase tracking-wide">
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500 whitespace-nowrap">Date</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">Name</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">Phone</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">Email</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">City</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">Quantity</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">Source</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">Status</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-slate-500">Action</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500 whitespace-nowrap">Date</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Name</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Phone</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500 hidden xl:table-cell">Email</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">City</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Quantity</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Source</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Status</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {displayLeads.length === 0 && (
-                  <tr><td colSpan={9} className="text-center py-12 text-slate-400">
+                  <tr><td colSpan={9} className="text-center py-12 text-zinc-400">
                     {!isAllTime ? "No leads in this period" : (sourceFilter === "meta_ads" ? "No Meta Ads leads yet" : "No leads match these filters")}
                   </td></tr>
                 )}
@@ -751,35 +710,41 @@ export default function LeadsPage() {
                   return (
                     <Fragment key={lead.id}>
                       {showGroup && (
-                        <tr className="bg-slate-50/80">
-                          <td colSpan={9} className="px-4 py-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{grpLabel}</td>
+                        <tr className="bg-zinc-50/80">
+                          <td colSpan={9} className="px-4 py-1.5 text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">{grpLabel}</td>
                         </tr>
                       )}
                       <tr
-                        className={`border-b border-slate-100 hover:bg-slate-50/70 cursor-pointer ${isExpanded ? "bg-blue-50/40" : ""} ${isDuplicate ? "bg-amber-50/40" : ""}`}
+                        className={`border-b border-zinc-100 hover:bg-zinc-50/70 cursor-pointer ${isExpanded ? "bg-primary/5" : ""} ${isDuplicate ? "bg-amber-50/40" : ""}`}
                         onClick={() => openRow(lead)}
                       >
-                        <td className="px-4 py-2 text-xs text-slate-500 whitespace-nowrap">
+                        <td className="px-4 py-2 text-xs text-zinc-500 whitespace-nowrap">
                           {new Date(lead.created_at).toLocaleDateString()}
-                          <div className="text-[10px] text-slate-400">{new Date(lead.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+                          <div className="text-[10px] text-zinc-400">{new Date(lead.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
                         </td>
-                        <td className="px-4 py-2 font-medium text-slate-800">
+                        <td className="px-4 py-2 font-medium text-zinc-800">
+                          <div className="flex items-center gap-2.5">
+                            <span className="h-8 w-8 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-semibold flex items-center justify-center shrink-0">{initials(lead.name)}</span>
+                            <span className="flex items-center flex-wrap gap-y-1">
                           {lead.name || "-"}
                           {lead.gclid && <span className="ml-2 inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-1.5 py-0.5 rounded">gclid</span>}
                           {lead.fbclid && <span className="ml-2 inline-block bg-blue-50 text-blue-700 border border-blue-200 text-[10px] px-1.5 py-0.5 rounded">fbclid</span>}
                           {followUpBadge(lead)}
                           {isDuplicate && <span className="ml-2 inline-block bg-amber-50 text-amber-800 border border-amber-200 text-[10px] px-1.5 py-0.5 rounded">duplicate</span>}
+                        
+                            </span>
+                          </div>
                         </td>
                         <td className="px-4 py-2 whitespace-nowrap">
-                          {lead.phone ? <a href={`tel:${lead.phone}`} onClick={(e) => e.stopPropagation()} className="text-blue-700 hover:underline">{lead.phone}</a> : "-"}
+                          {lead.phone ? <a href={`tel:${lead.phone}`} onClick={(e) => e.stopPropagation()} className="font-medium text-zinc-800 hover:text-primary hover:underline">{lead.phone}</a> : "-"}
                         </td>
-                        <td className="px-4 py-2 text-xs text-slate-600 max-w-[180px] truncate" title={lead.email || ""}>{lead.email || "-"}</td>
-                        <td className="px-4 py-2 whitespace-nowrap text-slate-700">{parsed.city || "-"}</td>
-                        <td className="px-4 py-2 whitespace-nowrap text-xs">{quantity ? <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">{quantity}</span> : "-"}</td>
-                        <td className="px-4 py-2 capitalize text-xs whitespace-nowrap text-slate-600">{lead.source.replace("_", " ")}</td>
-                        <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap capitalize ${statusColors[lead.status] || "bg-slate-100 text-slate-700"}`}>{lead.status}</span></td>
+                        <td className="px-4 py-2 text-xs text-zinc-600 max-w-[180px] truncate hidden xl:table-cell" title={lead.email || ""}>{lead.email || "-"}</td>
+                        <td className="px-4 py-2 whitespace-nowrap text-zinc-700">{parsed.city || "-"}</td>
+                        <td className="px-4 py-2 whitespace-nowrap text-xs">{quantity ? <span className="bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded font-medium">{quantity}</span> : "-"}</td>
+                        <td className="px-4 py-2 capitalize text-xs whitespace-nowrap text-zinc-600">{lead.source.replace("_", " ")}</td>
+                        <td className="px-4 py-2"><span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap capitalize ${statusColors[lead.status] || "bg-zinc-100 text-zinc-700"}`}>{lead.status}</span></td>
                         <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
-                          <select className="text-xs border border-slate-300 rounded px-2 py-1 bg-white" value={lead.status} onChange={(e) => updateStatus(lead.id, e.target.value)}>
+                          <select className="text-xs border border-zinc-300 rounded px-2 py-1 bg-white" value={lead.status} onChange={(e) => updateStatus(lead.id, e.target.value)}>
                             <option value="new">New</option>
                             <option value="contacted">Contacted</option>
                             <option value="qualified">Qualified</option>
@@ -790,21 +755,23 @@ export default function LeadsPage() {
                       </tr>
 
                       {isExpanded && (
-                        <tr className="bg-slate-50/60 border-b border-slate-100">
+                        <tr className="bg-zinc-50/60 border-b border-zinc-100">
                           <td colSpan={9} className="px-6 py-4">
+                            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+                            <div className="lg:col-span-2 space-y-4">
                             {/* Top: details + contact buttons */}
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs mb-4">
-                              <div><div className="text-slate-500 mb-0.5">Submitted</div><div className="font-medium text-slate-800">{new Date(lead.created_at).toLocaleString()}</div></div>
-                              <div><div className="text-slate-500 mb-0.5">Form</div><div className="font-medium text-slate-800">{parsed.form || "-"}</div></div>
-                              <div><div className="text-slate-500 mb-0.5">UTM Source</div><div className="font-medium text-slate-800">{lead.utm_source || "-"}</div></div>
-                              <div><div className="text-slate-500 mb-0.5">UTM Campaign</div><div className="font-medium text-slate-800">{lead.utm_campaign || "-"}</div></div>
-                              <div className="md:col-span-4"><div className="text-slate-500 mb-0.5">Notes (raw)</div><div className="font-medium whitespace-pre-line bg-white border border-slate-200 rounded p-2 text-slate-800">{lead.notes || "-"}</div></div>
+                            <div className="grid grid-cols-2 gap-4 text-xs bg-white border border-zinc-200/70 rounded-xl p-4">
+                              <div><div className="text-zinc-500 mb-0.5">Submitted</div><div className="font-medium text-zinc-800">{new Date(lead.created_at).toLocaleString()}</div></div>
+                              <div><div className="text-zinc-500 mb-0.5">Form</div><div className="font-medium text-zinc-800">{parsed.form || "-"}</div></div>
+                              <div><div className="text-zinc-500 mb-0.5">UTM Source</div><div className="font-medium text-zinc-800">{lead.utm_source || "-"}</div></div>
+                              <div><div className="text-zinc-500 mb-0.5">UTM Campaign</div><div className="font-medium text-zinc-800">{lead.utm_campaign || "-"}</div></div>
+                              <div className="col-span-2"><div className="text-zinc-500 mb-0.5">Notes (raw)</div><div className="font-medium whitespace-pre-line bg-white border border-zinc-200 rounded p-2 text-zinc-800">{lead.notes || "-"}</div></div>
                             </div>
 
-                            <div className="flex gap-2 flex-wrap items-center mb-4">
-                              {lead.phone && <a href={`tel:${lead.phone}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-slate-800 text-white px-3 py-1.5 rounded hover:bg-slate-700 transition"><Icon d={ic.phone} size={12} />Call</a>}
+                            <div className="flex gap-2 flex-wrap items-center">
+                              {lead.phone && <a href={`tel:${lead.phone}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-zinc-900 text-white px-3 py-1.5 rounded hover:bg-zinc-700 transition"><Icon d={ic.phone} size={12} />Call</a>}
                               {lead.phone && <a href={waLink(lead.phone)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-emerald-700 text-white px-3 py-1.5 rounded hover:bg-emerald-600 transition"><Icon d={ic.chat} size={12} />WhatsApp</a>}
-                              {lead.email && <a href={`mailto:${lead.email}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-slate-600 text-white px-3 py-1.5 rounded hover:bg-slate-500 transition"><Icon d={ic.mail} size={12} />Email</a>}
+                              {lead.email && <a href={`mailto:${lead.email}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-zinc-600 text-white px-3 py-1.5 rounded hover:bg-zinc-500 transition"><Icon d={ic.mail} size={12} />Email</a>}
                               {isAdmin && (
                                 <div className="ml-auto">
                                   <button onClick={(e) => { e.stopPropagation(); deleteLead(lead.id, lead.name); }} disabled={deletingId === lead.id} className="flex items-center gap-1.5 text-xs bg-white border border-red-300 text-red-700 px-3 py-1.5 rounded hover:bg-red-50 disabled:opacity-50 transition">
@@ -815,28 +782,30 @@ export default function LeadsPage() {
                             </div>
 
                             {/* Follow-up reminder */}
-                            <div className="bg-white border border-slate-200 rounded p-3 mb-4" onClick={(e) => e.stopPropagation()}>
-                              <div className="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5"><Icon d={ic.clock} size={12} className="text-slate-400" />Follow-up Reminder</div>
+                            <div className="bg-white border border-zinc-200/70 rounded-xl p-4" onClick={(e) => e.stopPropagation()}>
+                              <div className="text-xs font-semibold text-zinc-700 mb-2 flex items-center gap-1.5"><Icon d={ic.clock} size={12} className="text-zinc-400" />Follow-up Reminder</div>
                               <div className="flex flex-wrap gap-2 items-center">
                                 <input
                                   type="datetime-local"
                                   value={followUpInput}
                                   onChange={(e) => setFollowUpInput(e.target.value)}
-                                  className="border border-slate-300 rounded px-2 py-1.5 text-xs"
+                                  className="border border-zinc-300 rounded px-2 py-1.5 text-xs"
                                 />
-                                <button onClick={() => saveFollowUp(lead.id)} className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded hover:bg-slate-700 transition">Set reminder</button>
+                                <button onClick={() => saveFollowUp(lead.id)} className="text-xs bg-primary text-white px-3.5 py-1.5 rounded-lg hover:bg-primary/90 transition font-medium">Set reminder</button>
                                 {lead.follow_up_at && (
                                   <button onClick={() => { setFollowUpInput(""); saveFollowUp(lead.id); }} className="text-xs text-red-600 hover:underline">Clear</button>
                                 )}
                                 {lead.follow_up_at && (
-                                  <span className="text-xs text-slate-500">Current: {new Date(lead.follow_up_at).toLocaleString()}</span>
+                                  <span className="text-xs text-zinc-500">Current: {new Date(lead.follow_up_at).toLocaleString()}</span>
                                 )}
                               </div>
                             </div>
 
+                            </div>
+                            <div className="lg:col-span-3">
                             {/* Notes / Activity log */}
-                            <div className="bg-white border border-slate-200 rounded p-3" onClick={(e) => e.stopPropagation()}>
-                              <div className="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5"><Icon d={ic.note} size={12} className="text-slate-400" />Notes & Activity</div>
+                            <div className="bg-white border border-zinc-200/70 rounded-xl p-4 h-full" onClick={(e) => e.stopPropagation()}>
+                              <div className="text-xs font-semibold text-zinc-700 mb-2 flex items-center gap-1.5"><Icon d={ic.note} size={12} className="text-zinc-400" />Notes & Activity</div>
                               <div className="flex gap-2 mb-3">
                                 <input
                                   type="text"
@@ -844,21 +813,21 @@ export default function LeadsPage() {
                                   value={newNote}
                                   onChange={(e) => setNewNote(e.target.value)}
                                   onKeyDown={(e) => { if (e.key === "Enter") addNote(lead.id); }}
-                                  className="flex-1 border border-slate-300 rounded px-2 py-1.5 text-xs"
+                                  className="flex-1 border border-zinc-300 rounded px-2 py-1.5 text-xs"
                                 />
-                                <button onClick={() => addNote(lead.id)} disabled={savingNote || !newNote.trim()} className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded hover:bg-slate-700 disabled:opacity-50 transition">
+                                <button onClick={() => addNote(lead.id)} disabled={savingNote || !newNote.trim()} className="text-xs bg-primary text-white px-4 py-1.5 rounded-lg hover:bg-primary/90 disabled:opacity-50 transition font-medium">
                                   {savingNote ? "..." : "Add"}
                                 </button>
                               </div>
                               {activities.length === 0 ? (
-                                <p className="text-xs text-slate-400">No notes yet. Add what was discussed with this lead.</p>
+                                <p className="text-xs text-zinc-400">No notes yet. Add what was discussed with this lead.</p>
                               ) : (
-                                <div className="space-y-2 max-h-48 overflow-y-auto">
+                                <div className="space-y-3 max-h-80 overflow-y-auto">
                                   {activities.map((a) => (
-                                    <div key={a.id} className="text-xs border-l-2 border-slate-300 pl-2">
-                                      <div className="text-slate-700">{a.note}</div>
-                                      <div className="text-[10px] text-slate-400">
-                                        {a.created_by ? <span className="font-medium text-slate-500">{a.created_by}</span> : null}
+                                    <div key={a.id} className="text-xs border-l-2 border-primary/40 pl-3">
+                                      <div className="text-zinc-700">{a.note}</div>
+                                      <div className="text-[10px] text-zinc-400">
+                                        {a.created_by ? <span className="font-medium text-zinc-500">{a.created_by}</span> : null}
                                         {a.created_by && a.created_at ? " · " : ""}
                                         {a.created_at ? new Date(a.created_at).toLocaleString() : ""}
                                       </div>
@@ -866,6 +835,8 @@ export default function LeadsPage() {
                                   ))}
                                 </div>
                               )}
+                            </div>
+                            </div>
                             </div>
                           </td>
                         </tr>
@@ -876,9 +847,8 @@ export default function LeadsPage() {
               </tbody>
             </table>
           </div>
-          <div className="text-center text-[11px] text-slate-400 py-5">Powered by <span className="font-medium text-slate-500">Brandbanalo</span></div>
+          <div className="text-center text-[11px] text-zinc-400 py-5">Powered by <span className="font-medium text-zinc-500">Brandbanalo</span></div>
         </div>
-      </div>
-    </div>
+    </AppShell>
   );
 }

@@ -289,25 +289,25 @@ export default function AgencyDashboard() {
     setESources((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
 
   if (loading)
-    return <div className="flex items-center justify-center min-h-screen text-slate-400 text-sm bg-[#f4f5f7]">Loading agency dashboard…</div>;
+    return <div className="flex items-center justify-center min-h-screen text-zinc-400 text-sm bg-[#f6f6f7]">Loading agency dashboard…</div>;
 
   const activeCount = clients.filter(c => c.is_active).length;
   const kpis = totals ? [
-    { label: "Clients",         value: String(totals.clients),          sub: `${activeCount} active`,        icon: ic.users,  accent: "text-slate-900" },
-    { label: "Total Leads",     value: totals.leads.toLocaleString("en-IN"), sub: `${totals.won} won`,       icon: ic.leads,  accent: "text-slate-900" },
+    { label: "Clients",         value: String(totals.clients),          sub: `${activeCount} active`,        icon: ic.users,  accent: "text-zinc-900" },
+    { label: "Total Leads",     value: totals.leads.toLocaleString("en-IN"), sub: `${totals.won} won`,       icon: ic.leads,  accent: "text-zinc-900" },
     { label: "MRR",             value: inr(totals.mrr),                 sub: "monthly recurring",            icon: ic.rupee,  accent: "text-indigo-700" },
     { label: "Collected (mo)",  value: inr(totals.collected || 0),      sub: `${totals.paid_count || 0}/${totals.clients} paid`, icon: ic.wallet, accent: "text-emerald-700" },
     { label: "Revenue tracked", value: inr(totals.revenue),             sub: "won deals",                    icon: ic.trophy, accent: "text-emerald-700" },
-    { label: "Ad Spend",        value: inr(totals.spend),               sub: "all clients",                  icon: ic.chart,  accent: "text-slate-900" },
-    { label: "Blended ROAS",    value: roasTxt(totals.roas),            sub: "revenue / spend",              icon: ic.gauge,  accent: "text-slate-900" },
+    { label: "Ad Spend",        value: inr(totals.spend),               sub: "all clients",                  icon: ic.chart,  accent: "text-zinc-900" },
+    { label: "Blended ROAS",    value: roasTxt(totals.roas),            sub: "revenue / spend",              icon: ic.gauge,  accent: "text-zinc-900" },
   ] : [];
 
-  const inputCls = "border border-slate-300 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300 transition";
+  const inputCls = "border border-zinc-300 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300 transition";
 
   return (
-    <div className="min-h-screen bg-[#f4f5f7]">
+    <div className="min-h-screen bg-[#f6f6f7]">
       {/* Top bar */}
-      <div className="sticky top-0 z-30 bg-[#1b2431] text-white">
+      <div className="sticky top-0 z-30 bg-[#0b0b0c] text-white">
         <div className="max-w-[1500px] mx-auto px-6 py-3.5 flex justify-between items-center">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center">
@@ -315,7 +315,7 @@ export default function AgencyDashboard() {
             </div>
             <div>
               <h1 className="text-[15px] font-semibold leading-tight">Agency Dashboard</h1>
-              <p className="text-[11px] text-slate-400">Brandbanalo · all clients</p>
+              <p className="text-[11px] text-zinc-400">Brandbanalo · all clients</p>
             </div>
           </div>
           <div className="flex gap-2 items-center">
@@ -323,7 +323,7 @@ export default function AgencyDashboard() {
               className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-[13px] font-medium px-4 py-2 rounded-lg transition">
               <Icon d={ic.plus} size={14} />Add Client</button>
             <button onClick={() => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); }}
-              className="flex items-center gap-1.5 text-[13px] text-slate-300 hover:text-white px-3 py-2 rounded-lg hover:bg-white/5 transition">
+              className="flex items-center gap-1.5 text-[13px] text-zinc-300 hover:text-white px-3 py-2 rounded-lg hover:bg-white/5 transition">
               <Icon d={ic.logout} size={14} />Logout</button>
           </div>
         </div>
@@ -333,52 +333,52 @@ export default function AgencyDashboard() {
         {/* KPI cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
           {kpis.map((k) => (
-            <div key={k.label} className="bg-white rounded-xl border border-slate-200 px-4 py-3.5 hover:shadow-sm transition">
+            <div key={k.label} className="bg-white rounded-xl border border-zinc-200 px-4 py-3.5 hover:shadow-sm transition">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] uppercase tracking-wide text-slate-500 font-medium">{k.label}</span>
-                <span className="text-slate-300"><Icon d={k.icon} size={15} /></span>
+                <span className="text-[11px] uppercase tracking-wide text-zinc-500 font-medium">{k.label}</span>
+                <span className="text-zinc-300"><Icon d={k.icon} size={15} /></span>
               </div>
               <div className={`text-xl font-semibold tabular-nums ${k.accent}`}>{k.value}</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">{k.sub}</div>
+              <div className="text-[11px] text-zinc-400 mt-0.5">{k.sub}</div>
             </div>
           ))}
         </div>
 
         {/* Clients table */}
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
-            <div className="text-[13px] font-semibold text-slate-700 flex items-center gap-2">
-              <Icon d={ic.users} size={14} className="text-slate-400" />All Clients
+        <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
+          <div className="px-5 py-3 border-b border-zinc-100 flex items-center justify-between">
+            <div className="text-[13px] font-semibold text-zinc-700 flex items-center gap-2">
+              <Icon d={ic.users} size={14} className="text-zinc-400" />All Clients
             </div>
-            <span className="text-[11px] text-slate-400">{clients.length} total · {activeCount} active</span>
+            <span className="text-[11px] text-zinc-400">{clients.length} total · {activeCount} active</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
-              <thead className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide">
+              <thead className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wide">
                 <tr>{["Client", "Leads", "Won", "Revenue", "Spend", "ROAS", "Rate/mo", "This Month", "Status", ""].map(h => (
                   <th key={h} className="text-left font-medium px-4 py-2.5 whitespace-nowrap">{h}</th>))}</tr>
               </thead>
               <tbody>
                 {clients.length === 0 && (
-                  <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-400">
+                  <tr><td colSpan={10} className="px-4 py-10 text-center text-zinc-400">
                     No clients yet. Click “+ Add Client”.</td></tr>)}
                 {clients.map((c) => (
                   <>
-                    <tr key={c.id} className={`border-t border-slate-100 transition ${openId === c.id ? "bg-indigo-50/40" : "hover:bg-slate-50"}`}>
+                    <tr key={c.id} className={`border-t border-zinc-100 transition ${openId === c.id ? "bg-indigo-50/40" : "hover:bg-zinc-50"}`}>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-[11px] font-semibold text-slate-500 shrink-0">
+                          <div className="w-7 h-7 rounded-lg bg-zinc-100 flex items-center justify-center text-[11px] font-semibold text-zinc-500 shrink-0">
                             {(c.name || "?").slice(0, 2).toUpperCase()}
                           </div>
-                          <span className="font-medium text-slate-800">{c.name}</span>
+                          <span className="font-medium text-zinc-800">{c.name}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{c.leads}</td>
+                      <td className="px-4 py-3 tabular-nums text-zinc-700">{c.leads}</td>
                       <td className="px-4 py-3 tabular-nums text-emerald-700">{c.won}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{inr(c.revenue)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{inr(c.spend)}</td>
-                      <td className="px-4 py-3 font-semibold tabular-nums text-slate-900">{roasTxt(c.roas)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{inr(c.monthly_rate)}</td>
+                      <td className="px-4 py-3 tabular-nums text-zinc-700">{inr(c.revenue)}</td>
+                      <td className="px-4 py-3 tabular-nums text-zinc-700">{inr(c.spend)}</td>
+                      <td className="px-4 py-3 font-semibold tabular-nums text-zinc-900">{roasTxt(c.roas)}</td>
+                      <td className="px-4 py-3 tabular-nums text-zinc-700">{inr(c.monthly_rate)}</td>
                       <td className="px-4 py-3">
                         <span className={"text-[11px] font-medium px-2 py-0.5 rounded-full " +
                           (c.paid_this_month ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-rose-50 text-rose-600 border border-rose-200")}>
@@ -386,20 +386,20 @@ export default function AgencyDashboard() {
                       </td>
                       <td className="px-4 py-3">
                         <span className={"text-[11px] font-medium px-2 py-0.5 rounded-full " +
-                          (c.is_active ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-100 text-slate-500 border border-slate-200")}>
+                          (c.is_active ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-zinc-100 text-zinc-500 border border-zinc-200")}>
                           {c.is_active ? "active" : "inactive"}</span>
                       </td>
                       <td className="px-4 py-3">
                         <button onClick={() => openClient(c.id)}
                           className={"text-[13px] font-medium px-3 py-1.5 rounded-lg transition " +
-                            (openId === c.id ? "bg-slate-800 text-white" : "text-indigo-600 hover:bg-indigo-50")}>
+                            (openId === c.id ? "bg-zinc-800 text-white" : "text-indigo-600 hover:bg-indigo-50")}>
                           {openId === c.id ? "Close" : "Manage"}</button>
                       </td>
                     </tr>
                     {openId === c.id && (
-                      <tr className="bg-slate-50/70">
+                      <tr className="bg-zinc-50/70">
                         <td colSpan={10} className="px-6 py-5">
-                          {!detail ? <div className="text-slate-400 text-sm">Loading…</div> : (
+                          {!detail ? <div className="text-zinc-400 text-sm">Loading…</div> : (
                             <div>
                               {/* tabs */}
                               <div className="flex gap-2 mb-4 flex-wrap">
@@ -411,7 +411,7 @@ export default function AgencyDashboard() {
                                 ].map((t) => (
                                   <button key={t.k} onClick={t.onClick}
                                     className={"flex items-center gap-1.5 text-[13px] font-medium px-3 py-1.5 rounded-lg border transition " +
-                                      (tab === t.k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white border-slate-200 text-slate-600 hover:border-slate-300")}>
+                                      (tab === t.k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white border-zinc-200 text-zinc-600 hover:border-zinc-300")}>
                                     <Icon d={t.icon} size={13} />{t.label}</button>
                                 ))}
                               </div>
@@ -423,32 +423,32 @@ export default function AgencyDashboard() {
                                     <div className="w-10 h-10 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
                                       {eLogo
                                         ? <img src={eLogo} alt="" className="w-full h-full object-cover" onError={(ev:any)=>{ev.target.style.display='none';}} />
-                                        : <span className="text-[12px] font-semibold text-slate-200">{(c.name || "?").slice(0,2).toUpperCase()}</span>}
+                                        : <span className="text-[12px] font-semibold text-zinc-200">{(c.name || "?").slice(0,2).toUpperCase()}</span>}
                                     </div>
                                     <div className="min-w-0">
                                       <div className="text-[14px] font-semibold text-white truncate">{eBrand || c.name}</div>
-                                      <div className="text-[11px] text-slate-400 truncate">{detail.login_email || "no login"}</div>
+                                      <div className="text-[11px] text-zinc-400 truncate">{detail.login_email || "no login"}</div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2 ml-auto">
                                       <span className={"text-[11px] font-medium px-2.5 py-1 rounded-full " + (detail.paid_this_month ? "bg-emerald-400/15 text-emerald-300 border border-emerald-400/25" : "bg-rose-400/15 text-rose-300 border border-rose-400/25")}>
                                         {detail.paid_this_month ? "✓ paid" : "unpaid"} · {detail.current_period}
                                       </span>
-                                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 text-slate-200 border border-white/15">{detail.access_mode}</span>
-                                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 text-slate-200 border border-white/15">{inr(parseFloat(eRate) || 0)}/mo</span>
+                                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 text-zinc-200 border border-white/15">{detail.access_mode}</span>
+                                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 text-zinc-200 border border-white/15">{inr(parseFloat(eRate) || 0)}/mo</span>
                                     </div>
                                   </div>
 
                                   {/* Login (1 col) + Integration (2 cols) */}
                                   <div className="grid lg:grid-cols-3 gap-4 items-start">
-                                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                                      <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
+                                    <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
+                                      <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-100">
                                         <span className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><Icon d={ic.user} size={13} /></span>
-                                        <span className="text-[13px] font-semibold text-slate-700">Login</span>
+                                        <span className="text-[13px] font-semibold text-zinc-700">Login</span>
                                       </div>
                                       <div className="p-4 space-y-3">
                                         <div>
-                                          <div className="text-[11px] text-slate-400 mb-1">Email</div>
-                                          <div className="text-[13px] text-slate-700 break-all bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">{detail.login_email || "—"}</div>
+                                          <div className="text-[11px] text-zinc-400 mb-1">Email</div>
+                                          <div className="text-[13px] text-zinc-700 break-all bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2">{detail.login_email || "—"}</div>
                                         </div>
                                         <button onClick={() => resetPw(c.id)}
                                           className="w-full border border-amber-300 text-amber-700 hover:bg-amber-50 text-[13px] font-medium px-4 py-2 rounded-lg transition">Reset Password</button>
@@ -457,48 +457,48 @@ export default function AgencyDashboard() {
                                             <div className="text-[11px] text-amber-600">New password — save it</div>
                                             <div className="flex gap-2 items-center">
                                               <code className="text-[13px] text-amber-800 flex-1 break-all">{savedPw}</code>
-                                              <button onClick={() => copy(savedPw, "Password")} className="text-slate-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
+                                              <button onClick={() => copy(savedPw, "Password")} className="text-zinc-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
                                             </div>
                                           </div>
                                         ) : (
-                                          <p className="text-[11px] text-slate-400">Reset karne par naya password yahin dikhega — client ko bhej dena.</p>
+                                          <p className="text-[11px] text-zinc-400">Reset karne par naya password yahin dikhega — client ko bhej dena.</p>
                                         )}
                                       </div>
                                     </div>
 
-                                    <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
-                                      <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
+                                    <div className="lg:col-span-2 bg-white rounded-xl border border-zinc-200 overflow-hidden">
+                                      <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-100">
                                         <span className="w-6 h-6 rounded-md bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"><Icon d={ic.link} size={13} /></span>
-                                        <span className="text-[13px] font-semibold text-slate-700">Integration</span>
-                                        <span className="ml-auto text-[11px] text-slate-400">{c.leads} leads captured</span>
+                                        <span className="text-[13px] font-semibold text-zinc-700">Integration</span>
+                                        <span className="ml-auto text-[11px] text-zinc-400">{c.leads} leads captured</span>
                                       </div>
                                       <div className="p-4 space-y-3">
                                         <div className="grid md:grid-cols-2 gap-3">
                                           <div>
-                                            <div className="text-[11px] text-slate-400 mb-1">API key</div>
-                                            <div className="flex gap-2 items-center bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">
-                                              <code className="text-[11px] truncate flex-1 text-slate-600">{detail.api_key}</code>
-                                              <button onClick={() => copy(detail.api_key, "API key")} className="text-slate-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
+                                            <div className="text-[11px] text-zinc-400 mb-1">API key</div>
+                                            <div className="flex gap-2 items-center bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-2">
+                                              <code className="text-[11px] truncate flex-1 text-zinc-600">{detail.api_key}</code>
+                                              <button onClick={() => copy(detail.api_key, "API key")} className="text-zinc-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
                                             </div>
                                           </div>
                                           <div>
-                                            <div className="text-[11px] text-slate-400 mb-1">Webhook URL</div>
-                                            <div className="flex gap-2 items-center bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">
-                                              <code className="text-[11px] truncate flex-1 text-slate-600">{webhookUrl}</code>
-                                              <button onClick={() => copy(webhookUrl, "Webhook")} className="text-slate-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
+                                            <div className="text-[11px] text-zinc-400 mb-1">Webhook URL</div>
+                                            <div className="flex gap-2 items-center bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-2">
+                                              <code className="text-[11px] truncate flex-1 text-zinc-600">{webhookUrl}</code>
+                                              <button onClick={() => copy(webhookUrl, "Webhook")} className="text-zinc-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
                                             </div>
                                           </div>
                                         </div>
                                         <div>
-                                          <div className="text-[11px] text-slate-400 mb-1.5">Lead sources</div>
+                                          <div className="text-[11px] text-zinc-400 mb-1.5">Lead sources</div>
                                           {detail.sources.length === 0 ? (
-                                            <p className="text-[12px] text-slate-400">Abhi koi lead nahi aayi.</p>
+                                            <p className="text-[12px] text-zinc-400">Abhi koi lead nahi aayi.</p>
                                           ) : (
                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                               {detail.sources.map((s: any) => (
-                                                <div key={s.source} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 border-l-[3px]" style={{ borderLeftColor: srcColor(s.source) }}>
-                                                  <div className="text-[10px] uppercase tracking-wide text-slate-400 capitalize truncate">{s.source.replace("_", " ")}</div>
-                                                  <div className="text-[17px] font-semibold text-slate-800 tabular-nums leading-tight">{s.leads}</div>
+                                                <div key={s.source} className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 border-l-[3px]" style={{ borderLeftColor: srcColor(s.source) }}>
+                                                  <div className="text-[10px] uppercase tracking-wide text-zinc-400 capitalize truncate">{s.source.replace("_", " ")}</div>
+                                                  <div className="text-[17px] font-semibold text-zinc-800 tabular-nums leading-tight">{s.leads}</div>
                                                   <div className="text-[10px] text-emerald-700">{s.won} won</div>
                                                 </div>
                                               ))}
@@ -510,25 +510,25 @@ export default function AgencyDashboard() {
                                   </div>
 
                                   {/* Settings */}
-                                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                                    <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
-                                      <span className="w-6 h-6 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center shrink-0"><Icon d={ic.settings} size={13} /></span>
-                                      <span className="text-[13px] font-semibold text-slate-700">Plan &amp; access</span>
+                                  <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
+                                    <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-100">
+                                      <span className="w-6 h-6 rounded-md bg-zinc-100 text-zinc-600 flex items-center justify-center shrink-0"><Icon d={ic.settings} size={13} /></span>
+                                      <span className="text-[13px] font-semibold text-zinc-700">Plan &amp; access</span>
                                     </div>
                                     <div className="p-4 grid lg:grid-cols-3 gap-5">
                                       <div className="space-y-3">
                                         <div>
-                                          <label className="text-[11px] text-slate-400">Monthly rate (₹)</label>
+                                          <label className="text-[11px] text-zinc-400">Monthly rate (₹)</label>
                                           <input className={inputCls} type="number" value={eRate} onChange={(e) => setERate(e.target.value)} />
                                         </div>
                                         <div>
-                                          <label className="text-[11px] text-slate-400">Plan</label>
+                                          <label className="text-[11px] text-zinc-400">Plan</label>
                                           <input className={inputCls} value={ePlan} onChange={(e) => setEPlan(e.target.value)} placeholder="active / basic / pro" />
                                         </div>
                                       </div>
                                       <div>
-                                        <label className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                                          <Icon d={ic.shield} size={12} className="text-slate-400" />Access mode
+                                        <label className="text-[11px] text-zinc-400 flex items-center gap-1.5">
+                                          <Icon d={ic.shield} size={12} className="text-zinc-400" />Access mode
                                         </label>
                                         <div className="grid grid-cols-2 gap-2 mt-1.5">
                                           {[
@@ -539,66 +539,66 @@ export default function AgencyDashboard() {
                                           ].map((m)=>(
                                             <button key={m.k} onClick={()=>setEMode(m.k)} title={m.d}
                                               className={"text-left px-2.5 py-2 rounded-lg border transition " +
-                                                (eMode===m.k ? "bg-indigo-50 border-indigo-300 ring-1 ring-indigo-200" : "bg-white border-slate-200 hover:border-slate-300")}>
+                                                (eMode===m.k ? "bg-indigo-50 border-indigo-300 ring-1 ring-indigo-200" : "bg-white border-zinc-200 hover:border-zinc-300")}>
                                               <div className="flex items-center gap-1.5">
                                                 <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: m.dot }} />
-                                                <span className={"text-[11px] font-medium " + (eMode===m.k ? "text-indigo-700" : "text-slate-600")}>{m.label}</span>
+                                                <span className={"text-[11px] font-medium " + (eMode===m.k ? "text-indigo-700" : "text-zinc-600")}>{m.label}</span>
                                               </div>
-                                              <div className="text-[10px] text-slate-400 mt-0.5">{m.d}</div>
+                                              <div className="text-[10px] text-zinc-400 mt-0.5">{m.d}</div>
                                             </button>
                                           ))}
                                         </div>
                                       </div>
                                       <div>
-                                        <label className="text-[11px] text-slate-400">Sources on/off</label>
+                                        <label className="text-[11px] text-zinc-400">Sources on/off</label>
                                         <div className="flex flex-col gap-2 mt-1.5">
                                           {SOURCES.map((s) => {
                                             const on = eSources.includes(s.key);
                                             return (
                                               <button key={s.key} onClick={() => toggleSource(s.key)}
                                                 className={"flex items-center gap-2 px-3 py-2 rounded-lg border text-[12px] transition " +
-                                                  (on ? "bg-white border-slate-300 text-slate-700" : "bg-slate-50 border-slate-200 text-slate-400")}>
+                                                  (on ? "bg-white border-zinc-300 text-zinc-700" : "bg-zinc-50 border-zinc-200 text-zinc-400")}>
                                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: on ? srcColor(s.key) : "#cbd5e1" }} />
                                                 <span className="font-medium">{s.label}</span>
-                                                <span className={"ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded " + (on ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-500")}>{on ? "ON" : "OFF"}</span>
+                                                <span className={"ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded " + (on ? "bg-emerald-50 text-emerald-700" : "bg-zinc-200 text-zinc-500")}>{on ? "ON" : "OFF"}</span>
                                               </button>
                                             );
                                           })}
                                         </div>
-                                        <p className="text-[10px] text-slate-400 mt-2">Off source ka tab client ko nahi dikhega.</p>
+                                        <p className="text-[10px] text-zinc-400 mt-2">Off source ka tab client ko nahi dikhega.</p>
                                       </div>
                                     </div>
                                   </div>
 
                                   {/* Branding */}
-                                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                                    <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
+                                  <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
+                                    <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-100">
                                       <span className="w-6 h-6 rounded-md flex items-center justify-center shrink-0" style={{ background: eColor + "1a", color: eColor }}><Icon d={ic.palette} size={13} /></span>
-                                      <span className="text-[13px] font-semibold text-slate-700">Branding (white-label)</span>
+                                      <span className="text-[13px] font-semibold text-zinc-700">Branding (white-label)</span>
                                     </div>
                                     <div className="p-4 grid lg:grid-cols-3 gap-4">
                                       <div className="lg:col-span-2 space-y-3">
                                         <div className="grid md:grid-cols-2 gap-3">
                                           <div>
-                                            <label className="text-[11px] text-slate-400">Display name</label>
+                                            <label className="text-[11px] text-zinc-400">Display name</label>
                                             <input className={inputCls} value={eBrand} onChange={(e) => setEBrand(e.target.value)} placeholder="Client brand name" />
                                           </div>
                                           <div>
-                                            <label className="text-[11px] text-slate-400">Accent color</label>
+                                            <label className="text-[11px] text-zinc-400">Accent color</label>
                                             <div className="flex items-center gap-2 mt-1">
-                                              <input type="color" value={eColor} onChange={(e) => setEColor(e.target.value)} className="h-9 w-11 border border-slate-300 rounded cursor-pointer shrink-0" />
-                                              <input className="border border-slate-300 rounded-lg px-2 py-2 text-xs flex-1" value={eColor} onChange={(e) => setEColor(e.target.value)} />
+                                              <input type="color" value={eColor} onChange={(e) => setEColor(e.target.value)} className="h-9 w-11 border border-zinc-300 rounded cursor-pointer shrink-0" />
+                                              <input className="border border-zinc-300 rounded-lg px-2 py-2 text-xs flex-1" value={eColor} onChange={(e) => setEColor(e.target.value)} />
                                             </div>
                                           </div>
                                         </div>
                                         <div>
-                                          <label className="text-[11px] text-slate-400">Logo URL</label>
+                                          <label className="text-[11px] text-zinc-400">Logo URL</label>
                                           <input className={inputCls} value={eLogo} onChange={(e) => setELogo(e.target.value)} placeholder="https://...logo.png" />
                                         </div>
                                       </div>
                                       <div>
-                                        <div className="text-[11px] text-slate-400 mb-1">Client ko aisa dikhega</div>
-                                        <div className="rounded-lg bg-[#1b2431] p-3">
+                                        <div className="text-[11px] text-zinc-400 mb-1">Client ko aisa dikhega</div>
+                                        <div className="rounded-lg bg-[#0b0b0c] p-3">
                                           <div className="flex items-center gap-2.5 pb-2.5 border-b border-white/10">
                                             {eLogo
                                               ? <img src={eLogo} alt="" className="h-7 w-7 rounded object-cover shrink-0" onError={(ev:any)=>{ev.target.style.display='none';}} />
@@ -609,14 +609,14 @@ export default function AgencyDashboard() {
                                             <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-white/10 border-l-2" style={{ borderColor: eColor }}>
                                               <span className="text-[11px] text-white">Dashboard</span>
                                             </div>
-                                            <div className="px-2 py-1.5 text-[11px] text-slate-400">Leads</div>
+                                            <div className="px-2 py-1.5 text-[11px] text-zinc-400">Leads</div>
                                           </div>
-                                          <p className="text-[9px] text-slate-500 pt-2">Powered by Brandbanalo</p>
+                                          <p className="text-[9px] text-zinc-500 pt-2">Powered by Brandbanalo</p>
                                         </div>
                                       </div>
                                     </div>
-                                    <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2">
-                                      <span className="text-[11px] text-slate-400">Settings, access mode, sources aur branding — sab ek saath save hote hain.</span>
+                                    <div className="px-4 py-3 border-t border-zinc-100 bg-zinc-50/60 flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-[11px] text-zinc-400">Settings, access mode, sources aur branding — sab ek saath save hote hain.</span>
                                       <button onClick={() => saveSettings(c.id)}
                                         className="bg-indigo-600 hover:bg-indigo-500 text-white text-[13px] font-medium px-5 py-2 rounded-lg transition shrink-0">Save Settings</button>
                                     </div>
@@ -628,7 +628,7 @@ export default function AgencyDashboard() {
                                       <span className="w-6 h-6 rounded-md bg-red-100 text-red-600 flex items-center justify-center shrink-0 mt-0.5"><Icon d={ic.alert} size={13} /></span>
                                       <div>
                                         <div className="text-[12px] font-semibold text-red-700">Danger zone</div>
-                                        <p className="text-[11px] text-slate-500">Tenant, login aur saare {c.leads} leads permanently delete ho jayenge.</p>
+                                        <p className="text-[11px] text-zinc-500">Tenant, login aur saare {c.leads} leads permanently delete ho jayenge.</p>
                                       </div>
                                     </div>
                                     <button onClick={() => deleteClient(c.id, c.name)}
@@ -638,24 +638,24 @@ export default function AgencyDashboard() {
                                 </div>
                               )}
                               {tab === "leads" && (
-                                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                                <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
                                   <table className="w-full text-[13px]">
-                                    <thead className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide">
+                                    <thead className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wide">
                                       <tr>{["Name", "Phone", "Source", "Status", "Deal ₹"].map(h => (
                                         <th key={h} className="text-left font-medium px-3 py-2.5">{h}</th>))}</tr>
                                     </thead>
                                     <tbody>
-                                      {leads.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-slate-400">No leads</td></tr>}
+                                      {leads.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-zinc-400">No leads</td></tr>}
                                       {leads.map((l) => (
-                                        <tr key={l.id} className="border-t border-slate-100 hover:bg-slate-50/60 transition">
-                                          <td className="px-3 py-2 font-medium text-slate-700">{l.name || "—"}</td>
-                                          <td className="px-3 py-2 text-slate-500">{l.phone || "—"}</td>
-                                          <td className="px-3 py-2 text-slate-500 capitalize">{(l.source || "").replace("_", " ")}</td>
+                                        <tr key={l.id} className="border-t border-zinc-100 hover:bg-zinc-50/60 transition">
+                                          <td className="px-3 py-2 font-medium text-zinc-700">{l.name || "—"}</td>
+                                          <td className="px-3 py-2 text-zinc-500">{l.phone || "—"}</td>
+                                          <td className="px-3 py-2 text-zinc-500 capitalize">{(l.source || "").replace("_", " ")}</td>
                                           <td className="px-3 py-2">
                                             <select defaultValue={l.status}
                                               onChange={(e) => { updateLead(l.id, { status: e.target.value });
                                                 setLeads((arr) => arr.map((x) => x.id === l.id ? { ...x, status: e.target.value } : x)); }}
-                                              className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">
+                                              className="border border-zinc-300 rounded-lg px-2 py-1 text-xs bg-white">
                                               {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                                             </select>
                                           </td>
@@ -663,8 +663,8 @@ export default function AgencyDashboard() {
                                             {l.status === "won" ? (
                                               <input type="number" defaultValue={l.deal_value || ""} placeholder="value"
                                                 onBlur={(e) => updateLead(l.id, { deal_value: parseFloat(e.target.value) || 0 })}
-                                                className="border border-slate-300 rounded-lg px-2 py-1 text-xs w-24" />
-                                            ) : <span className="text-slate-300 text-xs">—</span>}
+                                                className="border border-zinc-300 rounded-lg px-2 py-1 text-xs w-24" />
+                                            ) : <span className="text-zinc-300 text-xs">—</span>}
                                           </td>
                                         </tr>
                                       ))}
@@ -676,52 +676,52 @@ export default function AgencyDashboard() {
                               {tab === "email" && (
                                 <div className="grid md:grid-cols-3 gap-4">
                                   {/* compose */}
-                                  <div className="md:col-span-2 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                                    <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Compose email</div>
+                                  <div className="md:col-span-2 bg-white rounded-xl border border-zinc-200 p-4 space-y-3">
+                                    <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">Compose email</div>
                                     <div>
-                                      <label className="text-[11px] text-slate-400">Subject</label>
+                                      <label className="text-[11px] text-zinc-400">Subject</label>
                                       <input className={inputCls} value={campSubject} onChange={(e) => setCampSubject(e.target.value)} placeholder="e.g. New eco-bag collection 🌿" />
                                     </div>
                                     <div>
-                                      <label className="text-[11px] text-slate-400">Message</label>
+                                      <label className="text-[11px] text-zinc-400">Message</label>
                                       <textarea className={inputCls + " min-h-[170px]"} value={campBody} onChange={(e) => setCampBody(e.target.value)}
                                         placeholder={"Hi {{name}},\n\nApna message yahan likho...\n\n— Team " + (detail.branding?.brand_name || detail.name || "")} />
-                                      <p className="text-[11px] text-slate-400 mt-1">
-                                        Tip: <code className="bg-slate-100 px-1 rounded">{"{{name}}"}</code> likho to lead ka naam aa jayega. Har email ke neeche unsubscribe link apne aap lagega.
+                                      <p className="text-[11px] text-zinc-400 mt-1">
+                                        Tip: <code className="bg-zinc-100 px-1 rounded">{"{{name}}"}</code> likho to lead ka naam aa jayega. Har email ke neeche unsubscribe link apne aap lagega.
                                       </p>
                                     </div>
                                     <div className="flex items-end gap-3 flex-wrap">
                                       <div>
-                                        <label className="text-[11px] text-slate-400 block">Sirf in leads ko</label>
-                                        <select className="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" value={campStatus}
+                                        <label className="text-[11px] text-zinc-400 block">Sirf in leads ko</label>
+                                        <select className="border border-zinc-300 rounded-lg px-3 py-2 text-sm bg-white" value={campStatus}
                                           onChange={(e) => { setCampStatus(e.target.value); refreshRecipients(c.id, e.target.value); }}>
                                           <option value="">All statuses</option>
                                           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                                         </select>
                                       </div>
                                       <div className="ml-auto text-right">
-                                        <div className="text-2xl font-semibold text-slate-800 tabular-nums">{campRecipients ?? "—"}</div>
-                                        <div className="text-[11px] text-slate-400">recipients (email + not unsubscribed)</div>
+                                        <div className="text-2xl font-semibold text-zinc-800 tabular-nums">{campRecipients ?? "—"}</div>
+                                        <div className="text-[11px] text-zinc-400">recipients (email + not unsubscribed)</div>
                                       </div>
                                     </div>
                                     <button onClick={() => sendCampaign(c.id)} disabled={campSending || !campRecipients}
                                       className="bg-indigo-600 hover:bg-indigo-500 text-white text-[13px] font-medium px-4 py-2 rounded-lg w-full disabled:opacity-50 transition">
                                       {campSending ? "Sending…" : `Send to ${campRecipients ?? 0} leads`}</button>
-                                    <p className="text-[11px] text-slate-400">Brevo free tier: ~300 emails/din. Isse zyada par baaki agle din chala jayega.</p>
+                                    <p className="text-[11px] text-zinc-400">Brevo free tier: ~300 emails/din. Isse zyada par baaki agle din chala jayega.</p>
                                   </div>
 
                                   {/* past campaigns */}
-                                  <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-                                    <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Past campaigns</div>
-                                    {pastCampaigns.length === 0 ? <p className="text-xs text-slate-400">Abhi tak koi campaign nahi.</p> : (
+                                  <div className="bg-white rounded-xl border border-zinc-200 p-4 space-y-2">
+                                    <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">Past campaigns</div>
+                                    {pastCampaigns.length === 0 ? <p className="text-xs text-zinc-400">Abhi tak koi campaign nahi.</p> : (
                                       <div className="space-y-2 max-h-[380px] overflow-y-auto">
                                         {pastCampaigns.map((p) => (
-                                          <div key={p.id} className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                                            <div className="text-sm text-slate-700 truncate">{p.subject}</div>
-                                            <div className="text-[11px] text-slate-400">
+                                          <div key={p.id} className="bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2">
+                                            <div className="text-sm text-zinc-700 truncate">{p.subject}</div>
+                                            <div className="text-[11px] text-zinc-400">
                                               {p.sent_count}/{p.recipients} sent{p.failed_count ? ` · ${p.failed_count} failed` : ""} · {p.status}
                                             </div>
-                                            <div className="text-[10px] text-slate-300">{p.created_at ? new Date(p.created_at).toLocaleString() : ""}</div>
+                                            <div className="text-[10px] text-zinc-300">{p.created_at ? new Date(p.created_at).toLocaleString() : ""}</div>
                                           </div>
                                         ))}
                                       </div>
@@ -735,29 +735,29 @@ export default function AgencyDashboard() {
                                   {/* mark paid / unpaid */}
                                   <div className="md:col-span-1 space-y-3">
                                     <div className={"rounded-xl border px-4 py-3 " + (detail.paid_this_month ? "bg-emerald-50 border-emerald-200" : "bg-rose-50 border-rose-200")}>
-                                      <div className="text-[11px] text-slate-500 uppercase tracking-wide mb-1">This month · {detail.current_period}</div>
+                                      <div className="text-[11px] text-zinc-500 uppercase tracking-wide mb-1">This month · {detail.current_period}</div>
                                       <div className="text-sm font-semibold">
                                         <span className={detail.paid_this_month ? "text-emerald-700" : "text-rose-600"}>
                                           {detail.paid_this_month ? "✓ Paid" : "● Unpaid"}
                                         </span>
                                       </div>
-                                      <div className="text-[11px] text-slate-500 mt-0.5">Access: {detail.access_mode}</div>
+                                      <div className="text-[11px] text-zinc-500 mt-0.5">Access: {detail.access_mode}</div>
                                     </div>
 
-                                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-                                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Mark paid</div>
+                                    <div className="bg-white border border-zinc-200 rounded-xl p-4 space-y-2">
+                                      <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">Mark paid</div>
                                       <div>
-                                        <label className="text-[11px] text-slate-400">Amount (₹)</label>
+                                        <label className="text-[11px] text-zinc-400">Amount (₹)</label>
                                         <input className={inputCls} type="number" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
                                       </div>
                                       <div>
-                                        <label className="text-[11px] text-slate-400">Method</label>
-                                        <select className="border border-slate-300 rounded-lg px-3 py-2 text-sm w-full bg-white" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                                        <label className="text-[11px] text-zinc-400">Method</label>
+                                        <select className="border border-zinc-300 rounded-lg px-3 py-2 text-sm w-full bg-white" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                                           <option>UPI</option><option>Bank</option><option>Cash</option><option>Other</option>
                                         </select>
                                       </div>
                                       <div>
-                                        <label className="text-[11px] text-slate-400">Note (optional)</label>
+                                        <label className="text-[11px] text-zinc-400">Note (optional)</label>
                                         <input className={inputCls} value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="e.g. June invoice" />
                                       </div>
                                       <button onClick={() => markPaid(c.id)} disabled={payBusy}
@@ -765,36 +765,36 @@ export default function AgencyDashboard() {
                                         {payBusy ? "…" : "✓ Mark Paid (activate)"}</button>
                                     </div>
 
-                                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-                                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Unpaid / block</div>
+                                    <div className="bg-white border border-zinc-200 rounded-xl p-4 space-y-2">
+                                      <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">Unpaid / block</div>
                                       <button onClick={() => markUnpaid(c.id, "block_leads")} disabled={payBusy}
                                         className="border border-amber-300 text-amber-700 hover:bg-amber-50 text-[13px] px-3 py-2 rounded-lg w-full transition">
                                         📥 Block leads (login chalu)</button>
                                       <button onClick={() => markUnpaid(c.id, "block_all")} disabled={payBusy}
                                         className="border border-red-300 text-red-600 hover:bg-red-50 text-[13px] px-3 py-2 rounded-lg w-full transition">
                                         🔴 Block all (login + leads)</button>
-                                      <p className="text-[10px] text-slate-400">Payment aate hi “Mark Paid” se wapas active ho jayega.</p>
+                                      <p className="text-[10px] text-zinc-400">Payment aate hi “Mark Paid” se wapas active ho jayega.</p>
                                     </div>
                                   </div>
 
                                   {/* payment history */}
-                                  <div className="md:col-span-2 bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-                                    <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Payment history</div>
-                                    {payments.length === 0 ? <p className="text-xs text-slate-400">Abhi tak koi payment record nahi.</p> : (
-                                      <div className="border border-slate-200 rounded-lg overflow-hidden">
+                                  <div className="md:col-span-2 bg-white border border-zinc-200 rounded-xl p-4 space-y-2">
+                                    <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">Payment history</div>
+                                    {payments.length === 0 ? <p className="text-xs text-zinc-400">Abhi tak koi payment record nahi.</p> : (
+                                      <div className="border border-zinc-200 rounded-lg overflow-hidden">
                                         <table className="w-full text-[13px]">
-                                          <thead className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide">
+                                          <thead className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wide">
                                             <tr>{["Month", "Amount", "Method", "Note", "Date", ""].map(h => (
                                               <th key={h} className="text-left font-medium px-3 py-2">{h}</th>))}</tr>
                                           </thead>
                                           <tbody>
                                             {payments.map((p) => (
-                                              <tr key={p.id} className="border-t border-slate-100">
-                                                <td className="px-3 py-2 text-slate-700">{p.period}</td>
+                                              <tr key={p.id} className="border-t border-zinc-100">
+                                                <td className="px-3 py-2 text-zinc-700">{p.period}</td>
                                                 <td className="px-3 py-2 font-medium text-emerald-700 tabular-nums">{inr(p.amount)}</td>
-                                                <td className="px-3 py-2 text-slate-500">{p.method || "—"}</td>
-                                                <td className="px-3 py-2 text-slate-500 truncate max-w-[160px]" title={p.note || ""}>{p.note || "—"}</td>
-                                                <td className="px-3 py-2 text-slate-400 text-xs">{p.paid_at ? new Date(p.paid_at).toLocaleDateString() : ""}</td>
+                                                <td className="px-3 py-2 text-zinc-500">{p.method || "—"}</td>
+                                                <td className="px-3 py-2 text-zinc-500 truncate max-w-[160px]" title={p.note || ""}>{p.note || "—"}</td>
+                                                <td className="px-3 py-2 text-zinc-400 text-xs">{p.paid_at ? new Date(p.paid_at).toLocaleDateString() : ""}</td>
                                                 <td className="px-3 py-2">
                                                   <button onClick={() => deletePayment(c.id, p.id)} className="text-xs text-red-500 hover:underline">delete</button>
                                                 </td>
@@ -819,7 +819,7 @@ export default function AgencyDashboard() {
           </div>
         </div>
 
-        <p className="text-center text-[11px] text-slate-400 mt-6">Brandbanalo Agency · {clients.length} clients</p>
+        <p className="text-center text-[11px] text-zinc-400 mt-6">Brandbanalo Agency · {clients.length} clients</p>
       </div>
 
       {showAdd && (
@@ -828,8 +828,8 @@ export default function AgencyDashboard() {
           <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             {!created ? (
               <>
-                <h2 className="text-lg font-semibold text-slate-800 mb-1">Add New Client</h2>
-                <p className="text-sm text-slate-400 mb-4">Tenant + login + API key — one go.</p>
+                <h2 className="text-lg font-semibold text-zinc-800 mb-1">Add New Client</h2>
+                <p className="text-sm text-zinc-400 mb-4">Tenant + login + API key — one go.</p>
                 <div className="space-y-3">
                   <input className={inputCls} placeholder="Business name" value={bn} onChange={(e) => setBn(e.target.value)} />
                   <input className={inputCls} placeholder="Login email" value={em} onChange={(e) => setEm(e.target.value)} />
@@ -837,7 +837,7 @@ export default function AgencyDashboard() {
                   <input className={inputCls} type="number" placeholder="Monthly rate" value={rate} onChange={(e) => setRate(e.target.value)} />
                 </div>
                 <div className="flex gap-2 mt-5">
-                  <button onClick={() => setShowAdd(false)} className="flex-1 border border-slate-300 rounded-lg py-2 text-sm text-slate-600 hover:bg-slate-50 transition">Cancel</button>
+                  <button onClick={() => setShowAdd(false)} className="flex-1 border border-zinc-300 rounded-lg py-2 text-sm text-zinc-600 hover:bg-zinc-50 transition">Cancel</button>
                   <button onClick={createClient} disabled={saving}
                     className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-50 transition">
                     {saving ? "Creating…" : "Create Client"}</button>
@@ -846,7 +846,7 @@ export default function AgencyDashboard() {
             ) : (
               <>
                 <h2 className="text-lg font-semibold text-emerald-600 mb-1">✓ Client Created!</h2>
-                <p className="text-sm text-slate-400 mb-4">Handover details (save kar lo).</p>
+                <p className="text-sm text-zinc-400 mb-4">Handover details (save kar lo).</p>
                 <div className="space-y-2 text-sm">
                   {[
                     ["Login URL", (typeof window !== "undefined" ? window.location.origin : "") + "/login"],
@@ -855,17 +855,17 @@ export default function AgencyDashboard() {
                     ["API key", created.api_key],
                     ["Webhook URL", webhookUrl],
                   ].map(([label, val]) => (
-                    <div key={label as string} className="bg-slate-50 rounded-lg px-3 py-2 border border-slate-200">
-                      <div className="text-[11px] text-slate-400">{label}</div>
+                    <div key={label as string} className="bg-zinc-50 rounded-lg px-3 py-2 border border-zinc-200">
+                      <div className="text-[11px] text-zinc-400">{label}</div>
                       <div className="flex gap-2 items-center">
-                        <code className="text-xs text-slate-700 truncate flex-1">{val}</code>
-                        <button onClick={() => copy(String(val), label as string)} className="text-slate-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
+                        <code className="text-xs text-zinc-700 truncate flex-1">{val}</code>
+                        <button onClick={() => copy(String(val), label as string)} className="text-zinc-400 hover:text-indigo-600 shrink-0"><Icon d={ic.copy} size={13} /></button>
                       </div>
                     </div>
                   ))}
                 </div>
                 <button onClick={() => { setShowAdd(false); setCreated(null); }}
-                  className="w-full mt-5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg py-2 text-sm font-medium transition">Done</button>
+                  className="w-full mt-5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg py-2 text-sm font-medium transition">Done</button>
               </>
             )}
           </div>

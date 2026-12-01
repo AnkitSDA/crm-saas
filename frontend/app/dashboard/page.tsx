@@ -2,6 +2,8 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
+import AppShell from "@/components/AppShell";
+import ReminderPopup from "@/components/ReminderPopup";
 
 interface Lead {
   id: string; name: string | null; source: string; status: string;
@@ -93,7 +95,7 @@ function CountUp({ value, decimals = 0, prefix = "", suffix = "" }: { value: num
 
 function GradBar({ pct, color, count, ready }: { pct: number; color: string; count: number; ready: boolean }) {
   return (
-    <div className="flex-1 bg-slate-100 rounded h-4 overflow-hidden">
+    <div className="flex-1 bg-zinc-100 rounded h-4 overflow-hidden">
       <div className="h-4 rounded flex items-center justify-end pr-1.5 transition-all duration-700 ease-out"
         style={{ width: `${ready ? pct : 0}%`, background: color, minWidth: count > 0 ? 22 : 0 }}>
         {count > 0 && <span className="text-[10px] text-white font-semibold">{count}</span>}
@@ -115,67 +117,6 @@ function smoothPath(pts: { x: number; y: number }[]) {
 }
 
 /* ---------- Follow-up reminder popup (shows once per session on login) ---------- */
-function ReminderPopup({ reminders, onClose }: { reminders: Reminder[]; onClose: () => void }) {
-  const now = new Date();
-  const isOverdue = (r: Reminder) => !!(r.follow_up_at && new Date(r.follow_up_at) < now);
-  const sorted = [...reminders].sort((a, b) => {
-    const ao = isOverdue(a) ? 0 : 1, bo = isOverdue(b) ? 0 : 1;
-    if (ao !== bo) return ao - bo;
-    const at = a.follow_up_at ? new Date(a.follow_up_at).getTime() : 0;
-    const bt = b.follow_up_at ? new Date(b.follow_up_at).getTime() : 0;
-    return at - bt;
-  });
-  const overdueCount = reminders.filter(isOverdue).length;
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/45" onClick={onClose} />
-      <div className="relative bg-white rounded-lg shadow-2xl w-full max-w-lg max-h-[85vh] overflow-hidden border border-slate-200 flex flex-col">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Icon d={ic.clock} size={16} className="text-slate-500" />
-            <h2 className="text-[14px] font-semibold text-slate-800">Pending Follow-ups ({reminders.length})</h2>
-          </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-sm">✕</button>
-        </div>
-
-        {overdueCount > 0 && (
-          <div className="px-5 py-2 bg-red-50 border-b border-red-100">
-            <span className="text-[12px] text-red-700 font-medium">{overdueCount} overdue — inhe pehle call karo</span>
-          </div>
-        )}
-
-        <div className="p-4 space-y-1.5 overflow-y-auto">
-          {sorted.map((r) => {
-            const due = r.follow_up_at ? new Date(r.follow_up_at) : null;
-            const overdue = isOverdue(r);
-            return (
-              <div key={r.id} className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded ${overdue ? "bg-red-50" : "bg-slate-50"}`}>
-                <div className="min-w-0">
-                  <span className="font-medium text-slate-800 text-[13px]">{r.name || "Unknown"}</span>
-                  {r.phone && <span className="text-slate-500 ml-2 text-[13px]">{r.phone}</span>}
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className={`text-[12px] ${overdue ? "text-red-700 font-medium" : "text-slate-600"}`}>
-                    {due ? due.toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
-                    {overdue && " (overdue)"}
-                  </span>
-                  {r.phone && (
-                    <a href={`tel:${r.phone}`} className="text-white bg-slate-700 hover:bg-slate-600 p-1.5 rounded transition"><Icon d={ic.phone} size={12} /></a>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="px-5 py-3 border-t border-slate-200 flex justify-end">
-          <button onClick={onClose} className="text-[13px] bg-slate-800 text-white rounded px-4 py-2 hover:bg-slate-700 transition">Got it</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: RangeSel) => void }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(() => new Date(range.start.getFullYear(), range.start.getMonth(), 1));
@@ -222,39 +163,39 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
   function inR(d: Date) { if (!tStart || !effEnd) return false; const lo = tStart < effEnd ? tStart : effEnd, hi = tStart < effEnd ? effEnd : tStart; return d > lo && d < hi; }
   return (
     <div className="relative inline-block">
-      <button onClick={openPicker} className="flex items-center gap-2 border border-slate-300 rounded px-3 py-1.5 text-[13px] bg-white font-medium text-slate-700 hover:border-slate-400 transition">
-        <Icon d={ic.calendar} size={13} className="text-slate-500" /><span>{range.label}</span><span className="text-slate-400 text-[10px]">▾</span>
+      <button onClick={openPicker} className="flex items-center gap-2 border border-zinc-300 rounded px-3 py-1.5 text-[13px] bg-white font-medium text-zinc-700 hover:border-zinc-400 transition">
+        <Icon d={ic.calendar} size={13} className="text-zinc-500" /><span>{range.label}</span><span className="text-zinc-400 text-[10px]">▾</span>
       </button>
       {open && (<>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <div className="absolute z-50 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl flex overflow-hidden" style={{ minWidth: 480 }}>
-          <div className="w-40 border-r border-slate-100 py-2 max-h-[340px] overflow-y-auto">
+        <div className="absolute z-50 mt-1 bg-white border border-zinc-200 rounded-lg shadow-xl flex overflow-hidden" style={{ minWidth: 480 }}>
+          <div className="w-40 border-r border-zinc-100 py-2 max-h-[340px] overflow-y-auto">
             {presets.map((p) => (
               <button key={p.id} onClick={() => pickPreset(p.id)}
-                className={`w-full text-left px-4 py-1.5 text-[13px] hover:bg-slate-50 transition ${range.label === p.label ? "bg-slate-100 text-slate-900 font-medium" : "text-slate-600"}`}>{p.label}</button>
+                className={`w-full text-left px-4 py-1.5 text-[13px] hover:bg-zinc-50 transition ${range.label === p.label ? "bg-zinc-100 text-zinc-900 font-medium" : "text-zinc-600"}`}>{p.label}</button>
             ))}
           </div>
           <div className="p-4" style={{ width: 320 }}>
             <div className="flex items-center justify-between mb-3">
-              <button onClick={() => setView(new Date(y, mo - 1, 1))} className="w-7 h-7 rounded hover:bg-slate-100 text-slate-600">‹</button>
-              <span className="text-[13px] font-semibold text-slate-800">{MONTHS[mo]} {y}</span>
-              <button onClick={() => setView(new Date(y, mo + 1, 1))} className="w-7 h-7 rounded hover:bg-slate-100 text-slate-600">›</button>
+              <button onClick={() => setView(new Date(y, mo - 1, 1))} className="w-7 h-7 rounded hover:bg-zinc-100 text-zinc-600">‹</button>
+              <span className="text-[13px] font-semibold text-zinc-800">{MONTHS[mo]} {y}</span>
+              <button onClick={() => setView(new Date(y, mo + 1, 1))} className="w-7 h-7 rounded hover:bg-zinc-100 text-zinc-600">›</button>
             </div>
             <div className="grid grid-cols-7 gap-y-1 text-center">
-              {WEEKDAYS.map((w, i) => (<div key={i} className="text-[10px] text-slate-400 font-medium pb-1">{w}</div>))}
+              {WEEKDAYS.map((w, i) => (<div key={i} className="text-[10px] text-zinc-400 font-medium pb-1">{w}</div>))}
               {cells.map((d, i) => {
                 if (!d) return <div key={i} />;
                 const isStart = tStart && sameDay(d, tStart), isEnd = tEnd && sameDay(d, tEnd);
                 const future = d > today, between = inR(d);
-                let cls = "text-slate-700 hover:bg-slate-100";
-                if (future) cls = "text-slate-300 cursor-default";
-                else if (isStart || isEnd) cls = "bg-slate-800 text-white font-semibold";
-                else if (between) cls = "bg-slate-100 text-slate-800";
+                let cls = "text-zinc-700 hover:bg-zinc-100";
+                if (future) cls = "text-zinc-300 cursor-default";
+                else if (isStart || isEnd) cls = "bg-zinc-900 text-white font-semibold";
+                else if (between) cls = "bg-zinc-100 text-zinc-800";
                 return (<button key={i} disabled={future} onClick={() => clickDay(d)} onMouseEnter={() => setHover(d)}
                   className={`mx-auto w-8 h-8 rounded text-xs flex items-center justify-center transition ${cls}`}>{d.getDate()}</button>);
               })}
             </div>
-            {tStart && !tEnd && <p className="text-[10px] text-slate-400 mt-3 text-center">Select end date</p>}
+            {tStart && !tEnd && <p className="text-[10px] text-zinc-400 mt-3 text-center">Select end date</p>}
           </div>
         </div>
       </>)}
@@ -263,67 +204,6 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
 }
 
 /* ---------- App shell: dark sidebar (desktop) + top bar ---------- */
-function AppShell({ brand, active, onLogout, children, router, isAdmin }: {
-  brand: { name: string; logo: string; color: string }; active: string;
-  onLogout: () => void; children: React.ReactNode; router: any; isAdmin: boolean;
-}) {
-  const nav = [
-    { label: "Dashboard", path: "/dashboard", icon: ic.dashboard },
-    { label: "Leads", path: "/leads", icon: ic.leads },
-    ...(isAdmin ? [{ label: "Team", path: "/team", icon: ic.team }] : []),
-    { label: "Settings", path: "/settings", icon: ic.settings },
-  ];
-  return (
-    <div className="min-h-screen bg-[#f4f5f7] flex">
-      {/* Sidebar — desktop */}
-      <aside className="hidden lg:flex flex-col w-52 shrink-0 bg-[#1b2431] text-slate-300 sticky top-0 h-screen">
-        <div className="px-4 py-4 border-b border-white/10 flex items-center gap-2.5 min-h-[57px]">
-          {brand.logo ? <img src={brand.logo} alt="" className="h-7 w-7 rounded object-cover shrink-0" onError={(e: any) => { e.target.style.display = "none"; }} /> : null}
-          <span className="text-[13px] font-semibold text-white truncate leading-tight">{brand.name || "CRM"}</span>
-        </div>
-        <nav className="flex-1 py-3">
-          {nav.map((n) => {
-            const isActive = n.path === active;
-            return (
-              <button key={n.path} onClick={() => router.push(n.path)}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 text-[13px] font-medium transition border-l-2 ${isActive ? "bg-white/10 text-white" : "border-transparent text-slate-400 hover:bg-white/5 hover:text-slate-200"}`}
-                style={isActive ? { borderColor: brand.color === "#111827" ? "#3b82f6" : brand.color } : undefined}>
-                <Icon d={n.icon} size={15} />{n.label}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="border-t border-white/10 p-3">
-          <button onClick={onLogout} className="w-full flex items-center gap-3 px-2 py-2 text-[13px] text-slate-400 hover:text-white rounded hover:bg-white/5 transition">
-            <Icon d={ic.logout} size={15} />Sign out
-          </button>
-          <p className="text-[10px] text-slate-500 px-2 pt-2">Powered by Brandbanalo</p>
-        </div>
-      </aside>
-
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Mobile header */}
-        <header className="lg:hidden bg-[#1b2431] text-white sticky top-0 z-30">
-          <div className="px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {brand.logo ? <img src={brand.logo} alt="" className="h-7 w-7 rounded object-cover shrink-0" onError={(e: any) => { e.target.style.display = "none"; }} /> : null}
-              <span className="text-sm font-semibold truncate">{brand.name || "CRM"}</span>
-            </div>
-            <button onClick={onLogout} className="text-slate-300 hover:text-white"><Icon d={ic.logout} size={16} /></button>
-          </div>
-          <nav className="px-2 flex gap-1 overflow-x-auto border-t border-white/10">
-            {nav.map((n) => (
-              <button key={n.path} onClick={() => router.push(n.path)}
-                className={`px-3 py-2 text-[13px] font-medium whitespace-nowrap border-b-2 ${n.path === active ? "border-blue-400 text-white" : "border-transparent text-slate-400"}`}>{n.label}</button>
-            ))}
-          </nav>
-        </header>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 export default function DashboardPage() {
   const router = useRouter();
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -374,7 +254,7 @@ export default function DashboardPage() {
     Promise.all([loadLeads(), loadSpends()]).catch(() => router.push("/login")).finally(() => { setLoading(false); setTimeout(() => setReady(true), 60); });
   }, []);
 
-  if (loading) return <div className="flex items-center justify-center min-h-screen text-slate-400 text-sm bg-[#f4f5f7]">Loading dashboard...</div>;
+  if (loading) return <div className="flex items-center justify-center min-h-screen text-zinc-400 text-sm bg-[#f6f6f7]">Loading dashboard...</div>;
 
   const periodLeads = leads.filter((l) => { const d = new Date(l.created_at); return d >= range.start && d < range.end; });
   const filtered = sourceFilter ? periodLeads.filter((l) => l.source === sourceFilter) : periodLeads;
@@ -498,22 +378,22 @@ export default function DashboardPage() {
       )}
 
       {/* Page top bar */}
-      <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 lg:top-0 z-20">
-        <h1 className="text-[15px] font-semibold text-slate-800 mr-2">Dashboard</h1>
+      <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 lg:top-0 z-20">
+        <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 mr-2">Dashboard</h1>
         <DateRangePicker range={range} onChange={(r) => setRange(r)} />
-        <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+        <div className="h-5 w-px bg-zinc-200 hidden sm:block" />
         <div className="flex items-center gap-1.5 flex-wrap">
-          <button onClick={() => setSourceFilter("")} className={`px-2.5 py-1 rounded text-[12px] font-medium border transition ${sourceFilter === "" ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-600 border-slate-300 hover:border-slate-400"}`}>All</button>
+          <button onClick={() => setSourceFilter("")} className={`px-2.5 py-1 rounded text-[12px] font-medium border transition ${sourceFilter === "" ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-zinc-600 border-zinc-300 hover:border-zinc-400"}`}>All</button>
           {sourceData.map((s) => (
             <button key={s.source} onClick={() => toggleSource(s.source)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-medium border transition ${sourceFilter === s.source ? "text-white border-transparent" : "bg-white text-slate-600 border-slate-300 hover:border-slate-400"}`}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-medium border transition ${sourceFilter === s.source ? "text-white border-transparent" : "bg-white text-zinc-600 border-zinc-300 hover:border-zinc-400"}`}
               style={sourceFilter === s.source ? { background: s.color } : {}}>
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: sourceFilter === s.source ? "#fff" : s.color }} />{s.label}
             </button>
           ))}
         </div>
         {isAdmin && (
-          <button onClick={() => setRoasOpen(true)} className="ml-auto flex items-center gap-1.5 text-[12px] font-medium border border-slate-300 rounded px-3 py-1.5 bg-white text-slate-700 hover:border-slate-400 transition">
+          <button onClick={() => setRoasOpen(true)} className="ml-auto flex items-center gap-1.5 text-[12px] font-medium border border-zinc-300 rounded px-3 py-1.5 bg-white text-zinc-700 hover:border-zinc-400 transition">
             <Icon d={ic.sliders} size={13} />Manage ROAS
           </button>
         )}
@@ -524,22 +404,22 @@ export default function DashboardPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
           <KpiCard label="Total Leads" icon={ic.users} delta={deltaPct}><CountUp value={total} /></KpiCard>
           <KpiCard label="Won" icon={ic.trophy} accent="text-emerald-700"><CountUp value={won} suffix={` (${convRate}%)`} /></KpiCard>
-          <KpiCard label="Untouched" icon={ic.alert} accent={untouched > 0 ? "text-red-600" : "text-slate-900"}><CountUp value={untouched} /></KpiCard>
-          <KpiCard label="Pipeline Value" icon={ic.pipeline} accent="text-indigo-700">{pipelineValue > 0 ? money(pipelineValue) : "—"}</KpiCard>
+          <KpiCard label="Untouched" icon={ic.alert} accent={untouched > 0 ? "text-red-600" : "text-zinc-900"}><CountUp value={untouched} /></KpiCard>
+          <KpiCard label="Pipeline Value" icon={ic.pipeline} accent="text-primary">{pipelineValue > 0 ? money(pipelineValue) : "—"}</KpiCard>
           <KpiCard label="Avg / Day" icon={ic.activity}><CountUp value={avgPerDay} decimals={1} /></KpiCard>
           <KpiCard label="Active Sources" icon={ic.layers}><CountUp value={sourceData.length} /></KpiCard>
         </div>
 
         {/* ROAS by Source */}
-        <div className="bg-white border border-slate-200 rounded-md mb-4">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
-            <h3 className="text-[13px] font-semibold text-slate-700 flex items-center gap-2"><Icon d={ic.rupee} size={13} className="text-slate-400" />ROAS by Source · {range.label}</h3>
-            <span className="text-[11px] text-slate-400 hidden sm:block">Spend & order values set via Manage ROAS</span>
+        <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] mb-4">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-100">
+            <h3 className="text-[13px] font-semibold text-zinc-700 flex items-center gap-2"><Icon d={ic.rupee} size={13} className="text-zinc-400" />ROAS by Source · {range.label}</h3>
+            <span className="text-[11px] text-zinc-400 hidden sm:block">Spend & order values set via Manage ROAS</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
-                <tr className="text-slate-500 bg-slate-50 text-[11px] uppercase tracking-wide">
+                <tr className="text-zinc-500 bg-zinc-50 text-[11px] uppercase tracking-wide">
                   <th className="text-left px-4 py-2 font-medium">Source</th>
                   <th className="text-right px-3 py-2 font-medium">Leads</th>
                   <th className="text-right px-3 py-2 font-medium">Won</th>
@@ -552,26 +432,26 @@ export default function DashboardPage() {
               </thead>
               <tbody>
                 {roasRows.map((r) => (
-                  <tr key={r.src} className="border-t border-slate-100 hover:bg-slate-50/60 transition">
+                  <tr key={r.src} className="border-t border-zinc-100 hover:bg-zinc-50/60 transition">
                     <td className="px-4 py-2"><span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full" style={{ background: r.info.color }} />{r.info.label}</span></td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.leadsN}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{r.wonN}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-700">{r.sp > 0 ? money(r.sp) : "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-zinc-700">{r.sp > 0 ? money(r.sp) : "—"}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-emerald-700 font-medium">{r.rev > 0 ? money(r.rev) : "—"}</td>
-                    <td className="px-3 py-2 text-right tabular-nums font-semibold text-slate-900">{r.roas != null ? `${r.roas.toFixed(1)}x` : "—"}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-500">{r.cpl != null ? money(r.cpl) : "—"}</td>
-                    <td className="px-4 py-2 text-right tabular-nums text-slate-500">{r.cpa != null ? money(r.cpa) : "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums font-semibold text-zinc-900">{r.roas != null ? `${r.roas.toFixed(1)}x` : "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-zinc-500">{r.cpl != null ? money(r.cpl) : "—"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-zinc-500">{r.cpa != null ? money(r.cpa) : "—"}</td>
                   </tr>
                 ))}
-                <tr className="border-t-2 border-slate-200 font-semibold bg-slate-50/80">
+                <tr className="border-t-2 border-zinc-200 font-semibold bg-zinc-50/80">
                   <td className="px-4 py-2">Total</td>
                   <td className="px-3 py-2 text-right tabular-nums">{totalsRow.leadsN}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{totalsRow.wonN}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{totalsRow.sp > 0 ? money(totalsRow.sp) : "—"}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{totalsRow.rev > 0 ? money(totalsRow.rev) : "—"}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{totalsRow.roas != null ? `${totalsRow.roas.toFixed(1)}x` : "—"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-slate-600">{totalsRow.cpl != null ? money(totalsRow.cpl) : "—"}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-slate-600">{totalsRow.cpa != null ? money(totalsRow.cpa) : "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-zinc-600">{totalsRow.cpl != null ? money(totalsRow.cpl) : "—"}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-zinc-600">{totalsRow.cpa != null ? money(totalsRow.cpa) : "—"}</td>
                 </tr>
               </tbody>
             </table>
@@ -580,34 +460,34 @@ export default function DashboardPage() {
 
         {/* Trend + Donut */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-md p-4">
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-3">Leads Trend · {range.label}{sourceFilter ? ` (${sourceInfo(sourceFilter).label})` : ""}</h3>
+          <div className="lg:col-span-2 bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4">
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-3">Leads Trend · {range.label}{sourceFilter ? ` (${sourceInfo(sourceFilter).label})` : ""}</h3>
             <div className="relative">
               <svg viewBox={`0 0 ${W} ${H}`} className="w-full cursor-crosshair" style={{ maxHeight: 280 }} onMouseMove={onLineMove} onMouseLeave={() => setHoverIdx(null)}>
                 <defs>
-                  <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3b82f6" stopOpacity="0.18" /><stop offset="100%" stopColor="#3b82f6" stopOpacity="0" /></linearGradient>
+                  <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#D74C01" stopOpacity="0.18" /><stop offset="100%" stopColor="#D74C01" stopOpacity="0" /></linearGradient>
                 </defs>
                 {gridVals.map((v, i) => { const gy = H - PADY - (v / maxTrend) * (H - 2 * PADY);
-                  return (<g key={i}><line x1={PADX} y1={gy} x2={W - PADX} y2={gy} stroke="#f1f5f9" strokeWidth="1" /><text x={PADX - 6} y={gy + 3} textAnchor="end" style={{ fontSize: 9 }} className="fill-slate-300">{v}</text></g>); })}
+                  return (<g key={i}><line x1={PADX} y1={gy} x2={W - PADX} y2={gy} stroke="#f1f5f9" strokeWidth="1" /><text x={PADX - 6} y={gy + 3} textAnchor="end" style={{ fontSize: 9 }} className="fill-zinc-300">{v}</text></g>); })}
                 <path d={areaPath} fill="url(#areaGrad)" style={{ opacity: ready ? 1 : 0, transition: "opacity 0.7s" }} />
-                <path d={linePath} fill="none" stroke="#2563eb" strokeWidth="2" strokeLinecap="round" strokeDasharray={2000} strokeDashoffset={ready ? 0 : 2000} style={{ transition: "stroke-dashoffset 1.1s ease-out" }} />
-                {hp && <line x1={hp.x} y1={PADY - 6} x2={hp.x} y2={H - PADY} stroke="#2563eb" strokeWidth="1" strokeDasharray="3 3" opacity="0.5" />}
-                {pts.map((p, i) => (<circle key={i} cx={p.x} cy={p.y} r={hoverIdx === i ? 5 : 0} fill="#fff" stroke="#2563eb" strokeWidth="2" style={{ transition: "r 0.15s" }} />))}
+                <path d={linePath} fill="none" stroke="#D74C01" strokeWidth="2" strokeLinecap="round" strokeDasharray={2000} strokeDashoffset={ready ? 0 : 2000} style={{ transition: "stroke-dashoffset 1.1s ease-out" }} />
+                {hp && <line x1={hp.x} y1={PADY - 6} x2={hp.x} y2={H - PADY} stroke="#D74C01" strokeWidth="1" strokeDasharray="3 3" opacity="0.5" />}
+                {pts.map((p, i) => (<circle key={i} cx={p.x} cy={p.y} r={hoverIdx === i ? 5 : 0} fill="#fff" stroke="#D74C01" strokeWidth="2" style={{ transition: "r 0.15s" }} />))}
                 <line x1={PADX} y1={H - PADY} x2={W - PADX} y2={H - PADY} stroke="#e2e8f0" strokeWidth="1" />
               </svg>
               {hp && (
-                <div className="absolute pointer-events-none bg-slate-900 text-white text-[11px] rounded px-2.5 py-1.5 shadow-lg whitespace-nowrap"
+                <div className="absolute pointer-events-none bg-zinc-900 text-white text-[11px] rounded px-2.5 py-1.5 shadow-lg whitespace-nowrap"
                   style={{ left: `${(hp.x / W) * 100}%`, top: `${(hp.y / H) * 100}%`, transform: "translate(-50%, -135%)" }}>
                   <div className="font-semibold">{hp.count} lead{hp.count !== 1 ? "s" : ""}</div>
-                  <div className="text-slate-300">{new Date(hp.date + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</div>
+                  <div className="text-zinc-300">{new Date(hp.date + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</div>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-md p-4">
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-3">Lead Sources</h3>
-            {sourceTotal === 0 ? <p className="text-xs text-slate-400">No data in this period</p> : (
+          <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4">
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-3">Lead Sources</h3>
+            {sourceTotal === 0 ? <p className="text-xs text-zinc-400">No data in this period</p> : (
               <div className="flex flex-col items-center">
                 <svg viewBox="0 0 180 180" className="w-40 h-40">
                   <g transform="rotate(-90 90 90)">
@@ -618,15 +498,15 @@ export default function DashboardPage() {
                         style={{ opacity: hoverSrc && hoverSrc !== s.source ? 0.3 : (sourceFilter && sourceFilter !== s.source ? 0.35 : 1), transition: "stroke-dasharray 0.9s ease-out, opacity 0.2s, stroke-width 0.2s" }} />
                     ))}
                   </g>
-                  <text x="90" y="85" textAnchor="middle" className="fill-slate-900" style={{ fontSize: 26, fontWeight: 700 }}>{hoverSrc ? (sourceCounts[hoverSrc] || 0) : sourceTotal}</text>
-                  <text x="90" y="103" textAnchor="middle" className="fill-slate-400" style={{ fontSize: 10 }}>{hoverSrc ? sourceInfo(hoverSrc).label : "total leads"}</text>
+                  <text x="90" y="85" textAnchor="middle" className="fill-zinc-900" style={{ fontSize: 26, fontWeight: 700 }}>{hoverSrc ? (sourceCounts[hoverSrc] || 0) : sourceTotal}</text>
+                  <text x="90" y="103" textAnchor="middle" className="fill-zinc-400" style={{ fontSize: 10 }}>{hoverSrc ? sourceInfo(hoverSrc).label : "total leads"}</text>
                 </svg>
                 <div className="mt-3 w-full space-y-1">
                   {donutSegments.map((s, i) => (
                     <button key={i} onClick={() => toggleSource(s.source)} onMouseEnter={() => setHoverSrc(s.source)} onMouseLeave={() => setHoverSrc(null)}
-                      className={`w-full flex items-center justify-between text-[12px] rounded px-2 py-1 transition ${sourceFilter === s.source ? "bg-slate-100" : "hover:bg-slate-50"}`}>
+                      className={`w-full flex items-center justify-between text-[12px] rounded px-2 py-1 transition ${sourceFilter === s.source ? "bg-zinc-100" : "hover:bg-zinc-50"}`}>
                       <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />{s.label}</span>
-                      <span className="text-slate-500 font-medium tabular-nums">{s.count} <span className="text-slate-400">({Math.round(s.frac * 100)}%)</span></span>
+                      <span className="text-zinc-500 font-medium tabular-nums">{s.count} <span className="text-zinc-400">({Math.round(s.frac * 100)}%)</span></span>
                     </button>
                   ))}
                 </div>
@@ -637,18 +517,18 @@ export default function DashboardPage() {
 
         {/* Status + Quantity */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
-          <div className="bg-white border border-slate-200 rounded-md p-4">
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-3">Pipeline (Status)</h3>
+          <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4">
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-3">Pipeline (Status)</h3>
             <div className="space-y-2.5">
               {STATUS_ORDER.map((s) => { const c = statusCounts[s] || 0; const col = STATUS_COLOR[s];
-                return (<div key={s} className="flex items-center gap-3" title={`${c} ${s}`}><span className="w-20 text-[12px] capitalize text-slate-600">{s}</span><GradBar pct={(c / maxStatus) * 100} color={col} count={c} ready={ready} /></div>); })}
+                return (<div key={s} className="flex items-center gap-3" title={`${c} ${s}`}><span className="w-20 text-[12px] capitalize text-zinc-600">{s}</span><GradBar pct={(c / maxStatus) * 100} color={col} count={c} ready={ready} /></div>); })}
             </div>
           </div>
-          <div className="bg-white border border-slate-200 rounded-md p-4">
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-3">Quantity Requested</h3>
-            {qtyData.length === 0 ? <p className="text-xs text-slate-400">No quantity data</p> : (
+          <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4">
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-3">Quantity Requested</h3>
+            {qtyData.length === 0 ? <p className="text-xs text-zinc-400">No quantity data</p> : (
               <div className="space-y-2.5">
-                {qtyData.map((q) => (<div key={q.qty} className="flex items-center gap-3" title={`${q.qty}: ${q.count}`}><span className="w-28 text-[12px] text-slate-600 truncate">{q.qty}</span><GradBar pct={(q.count / maxQty) * 100} color="#d97706" count={q.count} ready={ready} /></div>))}
+                {qtyData.map((q) => (<div key={q.qty} className="flex items-center gap-3" title={`${q.qty}: ${q.count}`}><span className="w-28 text-[12px] text-zinc-600 truncate">{q.qty}</span><GradBar pct={(q.count / maxQty) * 100} color="#27272a" count={q.count} ready={ready} /></div>))}
               </div>
             )}
           </div>
@@ -656,28 +536,28 @@ export default function DashboardPage() {
 
         {/* Cities + Campaigns */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <div className="bg-white border border-slate-200 rounded-md p-4">
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-3">Top Cities</h3>
-            {topCities.length === 0 ? <p className="text-xs text-slate-400">No city data</p> : (
+          <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4">
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-3">Top Cities</h3>
+            {topCities.length === 0 ? <p className="text-xs text-zinc-400">No city data</p> : (
               <div className="space-y-2.5">
-                {topCities.map((c) => (<div key={c.city} className="flex items-center gap-3" title={`${c.city}: ${c.count}`}><span className="w-24 text-[12px] text-slate-600 truncate">{c.city}</span><GradBar pct={(c.count / maxCity) * 100} color="#2563eb" count={c.count} ready={ready} /></div>))}
+                {topCities.map((c) => (<div key={c.city} className="flex items-center gap-3" title={`${c.city}: ${c.count}`}><span className="w-24 text-[12px] text-zinc-600 truncate">{c.city}</span><GradBar pct={(c.count / maxCity) * 100} color="#D74C01" count={c.count} ready={ready} /></div>))}
               </div>
             )}
           </div>
-          <div className="bg-white border border-slate-200 rounded-md p-4">
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-3">Campaign Performance</h3>
-            {campaigns.length === 0 ? <p className="text-xs text-slate-400">No campaign data</p> : (
+          <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4">
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-3">Campaign Performance</h3>
+            {campaigns.length === 0 ? <p className="text-xs text-zinc-400">No campaign data</p> : (
               <table className="w-full text-[12px]">
-                <thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1.5 font-medium">Campaign</th><th className="text-right py-1.5 font-medium">Leads</th><th className="text-right py-1.5 font-medium">Won</th></tr></thead>
+                <thead><tr className="text-zinc-500 border-b border-zinc-100"><th className="text-left py-1.5 font-medium">Campaign</th><th className="text-right py-1.5 font-medium">Leads</th><th className="text-right py-1.5 font-medium">Won</th></tr></thead>
                 <tbody>
-                  {campaigns.map((c) => (<tr key={c.campaign} className="border-b border-slate-50 last:border-0 hover:bg-slate-50 transition"><td className="py-1.5 truncate max-w-[160px]" title={c.campaign}>{c.campaign}</td><td className="py-1.5 text-right font-medium tabular-nums">{c.total}</td><td className="py-1.5 text-right text-emerald-700 font-medium tabular-nums">{c.won}</td></tr>))}
+                  {campaigns.map((c) => (<tr key={c.campaign} className="border-b border-zinc-50 last:border-0 hover:bg-zinc-50 transition"><td className="py-1.5 truncate max-w-[160px]" title={c.campaign}>{c.campaign}</td><td className="py-1.5 text-right font-medium tabular-nums">{c.total}</td><td className="py-1.5 text-right text-emerald-700 font-medium tabular-nums">{c.won}</td></tr>))}
                 </tbody>
               </table>
             )}
           </div>
         </div>
 
-        <p className="text-center text-[11px] text-slate-400 mt-5">Showing {range.label.toLowerCase()} · {total} leads · {leads.length} total in system</p>
+        <p className="text-center text-[11px] text-zinc-400 mt-5">Showing {range.label.toLowerCase()} · {total} leads · {leads.length} total in system</p>
       </div>
 
       {roasOpen && (
@@ -688,15 +568,19 @@ export default function DashboardPage() {
   );
 }
 
-function KpiCard({ label, icon, accent = "text-slate-900", delta, children }: { label: string; icon: React.ReactNode; accent?: string; delta?: number | null; children: React.ReactNode }) {
+function KpiCard({ label, icon, accent = "text-zinc-900", delta, children }: { label: string; icon: React.ReactNode; accent?: string; delta?: number | null; children: React.ReactNode }) {
   return (
-    <div className="bg-white border border-slate-200 rounded-md px-4 py-3">
-      <div className="flex items-center justify-between mb-1.5">
-        <span className="text-[11px] uppercase tracking-wide text-slate-500 font-medium">{label}</span>
-        <span className="text-slate-400"><Icon d={icon} size={15} /></span>
+    <div className="bg-white border border-zinc-200/70 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] hover:shadow-md hover:-tranzinc-y-0.5 transition duration-200">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">{label}</span>
+        <span className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><Icon d={icon} size={15} /></span>
       </div>
-      <div className={`text-xl font-semibold tabular-nums ${accent}`}>{children}</div>
-      {delta !== undefined && delta !== null && (<div className={`text-[11px] mt-0.5 font-medium ${delta >= 0 ? "text-emerald-700" : "text-red-600"}`}>{delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}% vs prev period</div>)}
+      <div className={`text-[26px] leading-none font-semibold tabular-nums tracking-tight ${accent}`}>{children}</div>
+      {delta !== undefined && delta !== null && (
+        <div className={`inline-flex items-center gap-1 text-[11px] mt-2.5 font-medium rounded-full px-2 py-0.5 ${delta >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>
+          {delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}% vs prev period
+        </div>
+      )}
     </div>
   );
 }
@@ -729,32 +613,32 @@ function RoasModal({ spends, wonLeads, onClose, onSpendSaved, onDealSaved }: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto border border-slate-200">
-        <div className="sticky top-0 bg-white border-b border-slate-200 px-5 py-3 flex justify-between items-center">
-          <h2 className="text-[14px] font-semibold text-slate-800">Manage ROAS</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-sm">✕</button>
+      <div className="relative bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto border border-zinc-200">
+        <div className="sticky top-0 bg-white border-b border-zinc-200 px-5 py-3 flex justify-between items-center">
+          <h2 className="text-[14px] font-semibold text-zinc-800">Manage ROAS</h2>
+          <button onClick={onClose} className="text-zinc-400 hover:text-zinc-700 text-sm">✕</button>
         </div>
 
         <div className="p-5 space-y-6">
           <div>
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-2">Ad Spend (per month)</h3>
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-2">Ad Spend (per month)</h3>
             <div className="flex flex-wrap gap-2 items-end mb-3">
-              <div><label className="text-[11px] text-slate-500 block mb-1">Month</label>
-                <select value={sMonth} onChange={(e) => setSMonth(e.target.value)} className="border border-slate-300 rounded px-2 py-1.5 text-[13px]">
+              <div><label className="text-[11px] text-zinc-500 block mb-1">Month</label>
+                <select value={sMonth} onChange={(e) => setSMonth(e.target.value)} className="border border-zinc-300 rounded px-2 py-1.5 text-[13px]">
                   {monthOpts.map((m) => (<option key={m} value={m}>{new Date(m + "-01").toLocaleDateString("en-US", { month: "short", year: "numeric" })}</option>))}
                 </select></div>
-              <div><label className="text-[11px] text-slate-500 block mb-1">Source</label>
-                <select value={sSource} onChange={(e) => setSSource(e.target.value)} className="border border-slate-300 rounded px-2 py-1.5 text-[13px]">
+              <div><label className="text-[11px] text-zinc-500 block mb-1">Source</label>
+                <select value={sSource} onChange={(e) => setSSource(e.target.value)} className="border border-zinc-300 rounded px-2 py-1.5 text-[13px]">
                   <option value="google_ads">Google Ads</option><option value="meta_ads">Meta Ads</option><option value="website">Website</option><option value="all">All / Other</option>
                 </select></div>
-              <div><label className="text-[11px] text-slate-500 block mb-1">Amount (₹)</label>
-                <input type="number" value={sAmount} onChange={(e) => setSAmount(e.target.value)} placeholder="e.g. 40000" className="border border-slate-300 rounded px-2 py-1.5 text-[13px] w-32" /></div>
-              <button onClick={saveSpend} disabled={busy || !sAmount} className="bg-slate-800 text-white text-[13px] rounded px-4 py-2 disabled:opacity-50 hover:bg-slate-700 transition">Save</button>
+              <div><label className="text-[11px] text-zinc-500 block mb-1">Amount (₹)</label>
+                <input type="number" value={sAmount} onChange={(e) => setSAmount(e.target.value)} placeholder="e.g. 40000" className="border border-zinc-300 rounded px-2 py-1.5 text-[13px] w-32" /></div>
+              <button onClick={saveSpend} disabled={busy || !sAmount} className="bg-zinc-900 text-white text-[13px] rounded px-4 py-2 disabled:opacity-50 hover:bg-zinc-700 transition">Save</button>
             </div>
-            {spends.length === 0 ? <p className="text-xs text-slate-400">No ad spend entered yet.</p> : (
+            {spends.length === 0 ? <p className="text-xs text-zinc-400">No ad spend entered yet.</p> : (
               <div className="space-y-1 max-h-40 overflow-y-auto">
                 {spends.map((s) => (
-                  <div key={s.id} className="flex items-center justify-between text-xs bg-slate-50 rounded px-3 py-1.5">
+                  <div key={s.id} className="flex items-center justify-between text-xs bg-zinc-50 rounded px-3 py-1.5">
                     <span>{new Date(s.month + "-01").toLocaleDateString("en-US", { month: "short", year: "numeric" })} · {sourceInfo(s.source).label}</span>
                     <span className="flex items-center gap-3"><span className="font-medium tabular-nums">{money(s.amount)}</span><button onClick={() => delSpend(s.id)} className="text-red-600 hover:underline">delete</button></span>
                   </div>
@@ -764,15 +648,15 @@ function RoasModal({ spends, wonLeads, onClose, onSpendSaved, onDealSaved }: {
           </div>
 
           <div>
-            <h3 className="text-[13px] font-semibold text-slate-700 mb-2">Won Deals — Order Value (this period)</h3>
-            {wonLeads.length === 0 ? <p className="text-xs text-slate-400">No "won" leads in the selected period. Mark leads as Won on the Leads page first.</p> : (
+            <h3 className="text-[13px] font-semibold text-zinc-700 mb-2">Won Deals — Order Value (this period)</h3>
+            {wonLeads.length === 0 ? <p className="text-xs text-zinc-400">No "won" leads in the selected period. Mark leads as Won on the Leads page first.</p> : (
               <div className="space-y-1.5 max-h-56 overflow-y-auto">
                 {wonLeads.map((l) => (
-                  <div key={l.id} className="flex items-center justify-between gap-2 text-[13px] bg-slate-50 rounded px-3 py-1.5">
-                    <span className="truncate flex-1">{l.name || "Unknown"} <span className="text-slate-400 text-xs">{sourceInfo(l.source).label}</span></span>
+                  <div key={l.id} className="flex items-center justify-between gap-2 text-[13px] bg-zinc-50 rounded px-3 py-1.5">
+                    <span className="truncate flex-1">{l.name || "Unknown"} <span className="text-zinc-400 text-xs">{sourceInfo(l.source).label}</span></span>
                     <div className="flex items-center gap-1">
-                      <span className="text-slate-400 text-xs">₹</span>
-                      <input type="number" value={dealVals[l.id] || ""} onChange={(e) => setDealVals({ ...dealVals, [l.id]: e.target.value })} placeholder="value" className="border border-slate-300 rounded px-2 py-1 text-xs w-24" />
+                      <span className="text-zinc-400 text-xs">₹</span>
+                      <input type="number" value={dealVals[l.id] || ""} onChange={(e) => setDealVals({ ...dealVals, [l.id]: e.target.value })} placeholder="value" className="border border-zinc-300 rounded px-2 py-1 text-xs w-24" />
                       <button onClick={() => saveDeal(l.id)} disabled={busy} className="text-xs bg-emerald-700 text-white rounded px-2 py-1 disabled:opacity-50 hover:bg-emerald-600 transition">Save</button>
                     </div>
                   </div>
