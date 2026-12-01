@@ -10,6 +10,12 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], display: "swap" });
 
+// Page badalne par purana data turant dikhao, background mein fresh data laao (stale-while-revalidate)
+const pageCache: {
+  leads?: Lead[]; total?: number; reminders?: Reminder[]; sources?: string[];
+  brand?: { name: string; logo: string; color: string };
+} = {};
+
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
@@ -172,9 +178,9 @@ const STATUS_DOT: Record<string, string> = {
   new: "bg-blue-500", contacted: "bg-amber-500", qualified: "bg-violet-500", won: "bg-emerald-500", lost: "bg-red-400",
 };
 
-function toNaiveIso(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+// UTC ISO (Z ke saath) bhejo. DB timestamps timezone-aware hain, isliye IST ka "aaj" 18:30Z (pichhle din) se shuru hota hai.
+function toApiIso(d: Date): string {
+  return d.toISOString();
 }
 
 async function copyText(t: string) {
@@ -334,21 +340,21 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
 /* ------------------------------------------------------------------ */
 export default function LeadsPage() {
   const router = useRouter();
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [total, setTotal] = useState(0);
+  const [leads, setLeads] = useState<Lead[]>(pageCache.leads || []);
+  const [total, setTotal] = useState(pageCache.total || 0);
   const [sourceCounts, setSourceCounts] = useState<Record<string, number>>({});
   const [rangeTotal, setRangeTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
-  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [reminders, setReminders] = useState<Reminder[]>(pageCache.reminders || []);
   const [showReminders, setShowReminders] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!pageCache.leads);
   const [showForm, setShowForm] = useState(false);
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", email: "", notes: "" });
 
-  const [enabledSources, setEnabledSources] = useState<string[]>(["google_ads", "meta_ads", "website"]);
-  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
+  const [enabledSources, setEnabledSources] = useState<string[]>(pageCache.sources || ["google_ads", "meta_ads", "website"]);
+  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>(pageCache.brand || { name: "", logo: "", color: "#111827" });
 
   const [activities, setActivities] = useState<Activity[]>([]);
   const [newNote, setNewNote] = useState("");
@@ -394,12 +400,12 @@ export default function LeadsPage() {
     try {
       const res = await api.get("/tenant/me");
       const raw = (res.data && res.data.enabled_sources) || "google_ads,meta_ads,website";
-      setEnabledSources(String(raw).split(",").map((s: string) => s.trim()).filter(Boolean));
-      setBrand({
-        name: res.data.brand_name || res.data.name || "",
-        logo: res.data.logo_url || "",
-        color: res.data.accent_color || "#111827",
-      });
+      const srcList = String(raw).split(",").map((s: string) => s.trim()).filter(Boolean);
+      setEnabledSources(srcList);
+      pageCache.sources = srcList;
+      const b = { name: res.data.brand_name || res.data.name || "", logo: res.data.logo_url || "", color: res.data.accent_color || "#111827" };
+      setBrand(b);
+      pageCache.brand = b;
     } catch {}
   }
 
@@ -407,8 +413,8 @@ export default function LeadsPage() {
     try {
       const params: Record<string, string> = {
         limit: "5000",
-        start: toNaiveIso(range.start),
-        end: toNaiveIso(range.end),
+        start: toApiIso(range.start),
+        end: toApiIso(range.end),
       };
       if (search) params.search = search;
       if (statusFilter) params.status = statusFilter;
@@ -416,6 +422,7 @@ export default function LeadsPage() {
       const res = await api.get("/leads/", { params });
       setLeads(res.data.items);
       setTotal(res.data.total);
+      if (!search && !statusFilter && !sourceFilter && range.label === "All time") { pageCache.leads = res.data.items; pageCache.total = res.data.total; }
     } catch {
       router.push("/login");
     } finally {
@@ -426,7 +433,7 @@ export default function LeadsPage() {
   async function fetchSourceCounts() {
     try {
       const res = await api.get("/leads/stats/sources", {
-        params: { start: toNaiveIso(range.start), end: toNaiveIso(range.end) },
+        params: { start: toApiIso(range.start), end: toApiIso(range.end) },
       });
       const counts: Record<string, number> = {};
       let totalCount = 0;
@@ -441,7 +448,7 @@ export default function LeadsPage() {
 
   async function fetchStatusCounts() {
     try {
-      const base: Record<string, string> = { limit: "1", start: toNaiveIso(range.start), end: toNaiveIso(range.end) };
+      const base: Record<string, string> = { limit: "1", start: toApiIso(range.start), end: toApiIso(range.end) };
       if (search) base.search = search;
       if (sourceFilter) base.source = sourceFilter;
       const results = await Promise.all(STATUSES.map((st) => api.get("/leads/", { params: { ...base, status: st } })));
@@ -455,6 +462,7 @@ export default function LeadsPage() {
     try {
       const res = await api.get("/leads/reminders/list");
       setReminders(res.data.items || []);
+      pageCache.reminders = res.data.items || [];
     } catch {}
   }
 
@@ -678,9 +686,7 @@ export default function LeadsPage() {
     return new Date(r.follow_up_at).toDateString() === nowTs.toDateString();
   }).length;
 
-  if (loading)
-    return <div className="flex items-center justify-center min-h-screen text-zinc-400 text-sm bg-[#f6f6f7]">Loading...</div>;
-
+  
   const duplicateIds = buildDuplicateMap();
 
   const _today0 = startOfDay(new Date());
@@ -861,7 +867,19 @@ export default function LeadsPage() {
               <div>Status</div>
             </div>
 
-            {displayLeads.length === 0 && (
+            {loading && displayLeads.length === 0 && (
+              <div>
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="flex items-center gap-3 px-5 py-4 border-b border-zinc-100 animate-pulse">
+                    <div className="h-9 w-9 rounded-full bg-zinc-100" />
+                    <div className="flex-1 space-y-2"><div className="h-3 w-40 rounded bg-zinc-100" /><div className="h-2.5 w-24 rounded bg-zinc-100" /></div>
+                    <div className="h-6 w-28 rounded-full bg-zinc-100" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!loading && displayLeads.length === 0 && (
               <div className="text-center py-12 text-zinc-400 text-[13px]">
                 {!isAllTime ? "No leads in this period" : (sourceFilter === "meta_ads" ? "No Meta Ads leads yet" : "No leads match these filters")}
               </div>
