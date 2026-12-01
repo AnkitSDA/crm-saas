@@ -7,6 +7,9 @@ import { toast } from "sonner";
 import api from "@/lib/api";
 import AppShell from "@/components/AppShell";
 import { initials } from "@/components/icons";
+import { Plus_Jakarta_Sans } from "next/font/google";
+
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], display: "swap" });
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -44,11 +47,11 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
   2xl: + Email
 */
 const GRID =
-  "grid items-center gap-3 grid-cols-[minmax(0,1fr)_128px] " +
-  "md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_128px] " +
-  "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,.9fr)_minmax(0,1fr)_128px] " +
-  "xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,.9fr)_minmax(0,1fr)_minmax(0,.8fr)_128px] " +
-  "2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,.9fr)_minmax(0,1fr)_minmax(0,.8fr)_128px]";
+  "grid items-center gap-3 grid-cols-[minmax(0,1fr)_136px] " +
+  "md:grid-cols-[minmax(0,1.6fr)_minmax(150px,1.1fr)_136px] " +
+  "lg:grid-cols-[minmax(0,1.5fr)_minmax(150px,1.1fr)_minmax(0,.9fr)_minmax(0,1fr)_136px] " +
+  "xl:grid-cols-[minmax(0,1.5fr)_minmax(150px,1.1fr)_minmax(0,.9fr)_minmax(0,1fr)_minmax(0,.8fr)_136px] " +
+  "2xl:grid-cols-[minmax(0,1.5fr)_minmax(150px,1.1fr)_minmax(0,1.4fr)_minmax(0,.9fr)_minmax(0,1fr)_minmax(0,.8fr)_136px]";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -128,6 +131,31 @@ function sameDay(a: Date, b: Date): boolean { return a.getFullYear() === b.getFu
 function fmtShort(d: Date): string { return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }); }
 function allTimeRange(): RangeSel { return { start: new Date(2000, 0, 1), end: addDays(startOfDay(new Date()), 1), label: "All time" }; }
 
+// +919673450146 -> +91 96734 50146
+function formatPhone(phone: string | null): string {
+  if (!phone) return "";
+  const d = phone.replace(/\D/g, "");
+  if (d.length === 10) return `+91 ${d.slice(0, 5)} ${d.slice(5)}`;
+  if (d.length === 12 && d.startsWith("91")) return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
+  return phone;
+}
+
+const AVATAR_TONES = [
+  "bg-rose-100 text-rose-700", "bg-amber-100 text-amber-700", "bg-emerald-100 text-emerald-700", "bg-sky-100 text-sky-700",
+  "bg-violet-100 text-violet-700", "bg-teal-100 text-teal-700", "bg-orange-100 text-orange-700", "bg-indigo-100 text-indigo-700",
+];
+function avatarTone(seed: string | null): string {
+  let h = 0;
+  for (const c of seed || "?") h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+const STATUS_STRIPE: Record<string, string> = {
+  new: "border-l-blue-500", contacted: "border-l-amber-500", qualified: "border-l-violet-500", won: "border-l-emerald-500", lost: "border-l-red-400",
+};
+const STATUS_DOT: Record<string, string> = {
+  new: "bg-blue-500", contacted: "bg-amber-500", qualified: "bg-violet-500", won: "bg-emerald-500", lost: "bg-red-400",
+};
+
 function toNaiveIso(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -166,8 +194,8 @@ function Icon({ d, size = 15, className = "" }: { d: React.ReactNode; size?: num
 function Field({ label, value }: { label: string; value?: string | null }) {
   return (
     <div className="min-w-0">
-      <div className="text-zinc-500 mb-0.5">{label}</div>
-      <div className="font-medium text-zinc-800 break-words">{value || "-"}</div>
+      <div className="text-[11px] font-medium text-zinc-400 mb-0.5">{label}</div>
+      <div className="text-[13px] font-semibold text-zinc-800 break-words">{value || "-"}</div>
     </div>
   );
 }
@@ -176,11 +204,12 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 function StatusSelect({ value, onChange }: { value: string; onChange: (s: string) => void }) {
   return (
     <div className="relative w-full" onClick={(e) => e.stopPropagation()}>
+      <span className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-1.5 w-1.5 rounded-full ${STATUS_DOT[value] || "bg-zinc-400"}`} />
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label="Change status"
-        className={`w-full appearance-none cursor-pointer rounded-full pl-3 pr-7 py-1 text-[12px] font-medium capitalize outline-none focus:ring-2 focus:ring-zinc-300 transition ${statusColors[value] || "bg-zinc-100 text-zinc-700 border border-zinc-200"}`}
+        className={`w-full appearance-none cursor-pointer rounded-full pl-6 pr-7 py-1.5 text-[12px] font-semibold capitalize outline-none focus:ring-2 focus:ring-zinc-300 transition ${statusColors[value] || "bg-zinc-100 text-zinc-700 border border-zinc-200"}`}
       >
         {STATUSES.map((s) => (
           <option key={s} value={s} className="bg-white text-zinc-800 capitalize">{s.charAt(0).toUpperCase() + s.slice(1)}</option>
@@ -609,6 +638,8 @@ export default function LeadsPage() {
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   const isAllTime = range.label === "All time";
+  const groupCounts: Record<string, number> = {};
+  displayLeads.forEach((l) => { const g = dayLabel(l.created_at); groupCounts[g] = (groupCounts[g] || 0) + 1; });
   let lastDayLabel: string | null = null;
 
   const isAdmin = typeof window !== "undefined" && localStorage.getItem("role") !== "member";
@@ -627,10 +658,10 @@ export default function LeadsPage() {
       <style>{`@keyframes leadOpen{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.lead-open{animation:leadOpen .18s ease-out}@media (prefers-reduced-motion:reduce){.lead-open{animation:none}}`}</style>
 
       {/* min-w-0 = flex parent ke andar content ko phailne se rokta hai (main fix) */}
-      <div className="min-w-0 w-full max-w-full">
+      <div className={`min-w-0 w-full max-w-full ${jakarta.className}`}>
         {/* Top bar */}
         <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 z-20">
-          <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 mr-1">Leads</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-zinc-900 mr-2">Leads</h1>
           <div className="flex items-center gap-1.5 flex-wrap">
             {visibleTabs.map((tab) => {
               const isActive = sourceFilter === tab.id;
@@ -741,9 +772,9 @@ export default function LeadsPage() {
           )}
 
           {/* ---------- Leads list (grid, no horizontal scroll) ---------- */}
-          <div className="bg-white rounded-xl border border-zinc-200/70 shadow-[0_1px_2px_rgba(16,16,16,0.04)] overflow-hidden">
+          <div className="bg-white rounded-2xl border border-zinc-200/70 shadow-[0_8px_30px_-14px_rgba(16,16,16,0.18)] overflow-hidden">
             {/* Header */}
-            <div className={`${GRID} px-4 py-2.5 bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase tracking-wide font-medium text-zinc-500`}>
+            <div className={`${GRID} px-5 py-3 bg-zinc-50/80 border-b border-zinc-200 text-[12px] font-semibold text-zinc-400`}>
               <div>Lead</div>
               <div className="hidden md:block">Phone</div>
               <div className="hidden 2xl:block">Email</div>
@@ -773,12 +804,12 @@ export default function LeadsPage() {
               return (
                 <div key={lead.id}>
                   {showGroup && (
-                    <div className="px-4 py-1.5 bg-zinc-50/80 border-b border-zinc-100 text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">{grpLabel}</div>
+                    <div className="px-5 py-2 bg-white border-b border-zinc-100 text-[12.5px] font-bold text-zinc-800 flex items-center gap-2">{grpLabel}<span className="text-[11px] font-medium text-zinc-400">{groupCounts[grpLabel]} leads</span></div>
                   )}
                   <div id={`lead-${lead.id}`} className={`border-b border-zinc-100 ${isExpanded ? "bg-zinc-50/70" : ""}`}>
                     {/* Row */}
                     <div
-                      className={`${GRID} group px-4 py-2.5 cursor-pointer transition hover:bg-zinc-50/80 ${isDuplicate && !isExpanded ? "bg-amber-50/40" : ""} ${isExpanded ? "border-l-2 border-l-zinc-900" : "border-l-2 border-l-transparent"}`}
+                      className={`${GRID} group px-5 py-3 cursor-pointer transition hover:bg-zinc-50/80 border-l-[3px] ${STATUS_STRIPE[lead.status] || "border-l-zinc-300"} ${isDuplicate && !isExpanded ? "bg-amber-50/40" : ""} ${isExpanded ? "bg-zinc-50" : ""}`}
                       onClick={() => openRow(lead)}
                       role="button"
                       tabIndex={0}
@@ -786,9 +817,9 @@ export default function LeadsPage() {
                     >
                       {/* Lead */}
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="h-8 w-8 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-semibold flex items-center justify-center shrink-0">{initials(lead.name)}</span>
+                        <span className={`h-9 w-9 rounded-full ${avatarTone(lead.name)} text-[12px] font-bold flex items-center justify-center shrink-0`}>{initials(lead.name)}</span>
                         <div className="min-w-0">
-                          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 font-medium text-zinc-800">
+                          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[14px] font-bold text-zinc-900">
                             <span className="truncate max-w-full">{lead.name || "-"}</span>
                             {lead.gclid && <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-1.5 py-0.5 rounded">gclid</span>}
                             {lead.fbclid && <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] px-1.5 py-0.5 rounded">fbclid</span>}
@@ -807,7 +838,7 @@ export default function LeadsPage() {
                       <div className="hidden md:flex items-center gap-1.5 min-w-0" onClick={(e) => e.stopPropagation()}>
                         {lead.phone ? (
                           <>
-                            <a href={`tel:${lead.phone}`} className="font-medium text-zinc-800 hover:underline truncate">{lead.phone}</a>
+                            <a href={`tel:${lead.phone}`} className="font-semibold text-zinc-800 hover:underline whitespace-nowrap tabular-nums">{formatPhone(lead.phone)}</a>
                             <span className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition shrink-0">
                               <a href={waLink(lead.phone)} target="_blank" rel="noreferrer" title="WhatsApp" className="p-1 rounded text-emerald-700 hover:bg-emerald-50"><Icon d={ic.chat} size={13} /></a>
                               <button onClick={() => copyText(lead.phone as string)} title="Copy number" className="p-1 rounded text-zinc-500 hover:bg-zinc-100"><Icon d={ic.copy} size={13} /></button>
@@ -824,7 +855,7 @@ export default function LeadsPage() {
 
                       {/* Quantity (lg) */}
                       <div className="hidden lg:block text-xs min-w-0">
-                        {quantity ? <span className="inline-block max-w-full truncate align-middle bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded font-medium" title={quantity}>{quantity}</span> : "-"}
+                        {quantity ? <span className="inline-block max-w-full truncate align-middle bg-primary/10 text-primary px-2.5 py-0.5 rounded-full font-semibold" title={quantity}>{quantity}</span> : "-"}
                       </div>
 
                       {/* Source (xl) */}
@@ -844,17 +875,18 @@ export default function LeadsPage() {
                           {/* Left */}
                           <div className="lg:col-span-2 space-y-3 min-w-0">
                             {/* Stage stepper */}
-                            <div className="bg-white border border-zinc-200/70 rounded-xl p-3 flex flex-wrap gap-1.5">
+                            <div className="bg-zinc-100/80 rounded-full p-1 flex flex-wrap gap-0.5">
                               {STATUSES.map((s) => (
                                 <button key={s} onClick={() => updateStatus(lead.id, s)}
-                                  className={`px-3 py-1 rounded-full text-[12px] font-medium capitalize transition ${lead.status === s ? `${statusColors[s]} ring-2 ring-offset-1 ring-zinc-300` : "bg-white border border-zinc-200 text-zinc-500 hover:bg-zinc-50"}`}>
+                                  className={`flex-1 px-3 py-1.5 rounded-full text-[12px] font-semibold capitalize transition ${lead.status === s ? "bg-white shadow-sm text-zinc-900" : "text-zinc-500 hover:text-zinc-800"}`}>
+                                  <span className={`inline-block h-1.5 w-1.5 rounded-full mr-1.5 align-middle ${lead.status === s ? STATUS_DOT[s] : "bg-zinc-300"}`} />
                                   {s}
                                 </button>
                               ))}
                             </div>
 
                             {/* Details */}
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs bg-white border border-zinc-200/70 rounded-xl p-4">
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-4 text-xs bg-white border border-zinc-200/70 rounded-2xl p-5">
                               <Field label="Submitted" value={created.toLocaleString()} />
                               <Field label="Form" value={parsed.form} />
                               <Field label="Email" value={lead.email} />
@@ -864,8 +896,8 @@ export default function LeadsPage() {
                               <Field label="UTM Source" value={lead.utm_source} />
                               <Field label="UTM Campaign" value={lead.utm_campaign} />
                               <div className="col-span-2 min-w-0">
-                                <div className="text-zinc-500 mb-0.5">Notes (raw)</div>
-                                <div className="font-medium whitespace-pre-line break-words bg-zinc-50 border border-zinc-200 rounded p-2 text-zinc-800 max-h-28 overflow-y-auto">{lead.notes || "-"}</div>
+                                <div className="text-[11px] font-medium text-zinc-400 mb-0.5">Notes (raw)</div>
+                                <div className="text-[11px] leading-relaxed text-zinc-600 whitespace-pre-line break-words bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 max-h-28 overflow-y-auto">{lead.notes || "-"}</div>
                               </div>
                             </div>
 
@@ -885,7 +917,7 @@ export default function LeadsPage() {
 
                             {/* Follow-up */}
                             <div className="bg-white border border-zinc-200/70 rounded-xl p-4">
-                              <div className="text-xs font-semibold text-zinc-700 mb-2 flex items-center gap-1.5"><Icon d={ic.clock} size={12} className="text-zinc-400" />Follow-up Reminder</div>
+                              <div className="text-[13px] font-bold text-zinc-800 mb-3 flex items-center gap-2"><span className="h-6 w-6 rounded-lg bg-zinc-100 flex items-center justify-center"><Icon d={ic.clock} size={13} className="text-zinc-500" /></span>Follow-up Reminder</div>
                               <div className="flex flex-wrap gap-1.5 mb-2">
                                 {([["1h", "In 1 hour"], ["tom", "Tomorrow 10am"], ["3d", "In 3 days"], ["week", "Next week"]] as const).map(([k, label]) => (
                                   <button key={k} onClick={() => presetReminder(lead.id, k)} className="text-[11px] px-2.5 py-1 rounded-full border border-zinc-200 text-zinc-600 hover:bg-zinc-100 transition">{label}</button>
@@ -907,7 +939,7 @@ export default function LeadsPage() {
                           {/* Right: Notes */}
                           <div className="lg:col-span-3 min-w-0">
                             <div className="bg-white border border-zinc-200/70 rounded-xl p-4 h-full">
-                              <div className="text-xs font-semibold text-zinc-700 mb-2 flex items-center gap-1.5"><Icon d={ic.note} size={12} className="text-zinc-400" />Notes & Activity</div>
+                              <div className="text-[13px] font-bold text-zinc-800 mb-3 flex items-center gap-2"><span className="h-6 w-6 rounded-lg bg-zinc-100 flex items-center justify-center"><Icon d={ic.note} size={13} className="text-zinc-500" /></span>Notes & Activity</div>
                               <div className="flex gap-2 mb-2">
                                 <input
                                   type="text"
@@ -931,8 +963,8 @@ export default function LeadsPage() {
                               ) : (
                                 <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                                   {activities.map((a) => (
-                                    <div key={a.id} className="text-xs border-l-2 border-primary/40 pl-3">
-                                      <div className="text-zinc-700 break-words">{a.note}</div>
+                                    <div key={a.id} className="text-[13px] border-l-2 border-primary/30 pl-3 py-0.5">
+                                      <div className="text-zinc-800 font-medium break-words">{a.note}</div>
                                       <div className="text-[10px] text-zinc-400">
                                         {a.created_by ? <span className="font-medium text-zinc-500">{a.created_by}</span> : null}
                                         {a.created_by && a.created_at ? " · " : ""}
