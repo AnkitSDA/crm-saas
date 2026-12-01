@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import AppShell from "@/components/AppShell";
-import { initials } from "@/components/icons";
 import { Plus_Jakarta_Sans } from "next/font/google";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], display: "swap" });
@@ -131,6 +130,23 @@ function sameDay(a: Date, b: Date): boolean { return a.getFullYear() === b.getFu
 function fmtShort(d: Date): string { return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }); }
 function allTimeRange(): RangeSel { return { start: new Date(2000, 0, 1), end: addDays(startOfDay(new Date()), 1), label: "All time" }; }
 
+function leadInitials(name: string | null): string {
+  const parts = (name || "").replace(/\([^)]*\)/g, " ").split(/\s+/).map((w) => w.replace(/[^A-Za-z\u0900-\u097F]/g, "")).filter(Boolean);
+  if (!parts.length) return "?";
+  return ((parts[0][0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+function timeAgo(iso: string): string {
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d}d ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day: "2-digit", month: "short" });
+}
+
 // +919673450146 -> +91 96734 50146
 function formatPhone(phone: string | null): string {
   if (!phone) return "";
@@ -204,12 +220,12 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 function StatusSelect({ value, onChange }: { value: string; onChange: (s: string) => void }) {
   return (
     <div className="relative w-full" onClick={(e) => e.stopPropagation()}>
-      <span className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-1.5 w-1.5 rounded-full ${STATUS_DOT[value] || "bg-zinc-400"}`} />
+      <span className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-1.5 w-1.5 rounded-full ${value === "new" ? "bg-white" : STATUS_DOT[value] || "bg-zinc-400"}`} />
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label="Change status"
-        className={`w-full appearance-none cursor-pointer rounded-full pl-6 pr-7 py-1.5 text-[12px] font-semibold capitalize outline-none focus:ring-2 focus:ring-zinc-300 transition ${statusColors[value] || "bg-zinc-100 text-zinc-700 border border-zinc-200"}`}
+        className={`w-full appearance-none cursor-pointer rounded-full pl-6 pr-7 py-1.5 text-[12px] font-semibold capitalize outline-none focus:ring-2 focus:ring-zinc-300 transition ${value === "new" ? "bg-blue-600 text-white border border-blue-600 shadow-sm" : statusColors[value] || "bg-zinc-100 text-zinc-700 border border-zinc-200"}`}
       >
         {STATUSES.map((s) => (
           <option key={s} value={s} className="bg-white text-zinc-800 capitalize">{s.charAt(0).toUpperCase() + s.slice(1)}</option>
@@ -321,6 +337,7 @@ export default function LeadsPage() {
   const [total, setTotal] = useState(0);
   const [sourceCounts, setSourceCounts] = useState<Record<string, number>>({});
   const [rangeTotal, setRangeTotal] = useState(0);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [showReminders, setShowReminders] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -357,6 +374,11 @@ export default function LeadsPage() {
   }, [search, statusFilter, sourceFilter, range]);
 
   useEffect(() => { fetchSourceCounts(); }, [range]);
+
+  useEffect(() => {
+    const id = setTimeout(fetchStatusCounts, search ? 350 : 0);
+    return () => clearTimeout(id);
+  }, [search, sourceFilter, range]);
 
   // Esc se expanded row / reminders band
   useEffect(() => {
@@ -416,6 +438,18 @@ export default function LeadsPage() {
     } catch {}
   }
 
+  async function fetchStatusCounts() {
+    try {
+      const base: Record<string, string> = { limit: "1", start: toNaiveIso(range.start), end: toNaiveIso(range.end) };
+      if (search) base.search = search;
+      if (sourceFilter) base.source = sourceFilter;
+      const results = await Promise.all(STATUSES.map((st) => api.get("/leads/", { params: { ...base, status: st } })));
+      const c: Record<string, number> = {};
+      STATUSES.forEach((st, i) => { c[st] = results[i].data.total || 0; });
+      setStatusCounts(c);
+    } catch {}
+  }
+
   async function fetchReminders() {
     try {
       const res = await api.get("/leads/reminders/list");
@@ -457,6 +491,7 @@ export default function LeadsPage() {
     try {
       await api.post("/leads/", { ...form, source: "manual" });
       toast.success("Lead added");
+      fetchStatusCounts();
       setForm({ name: "", phone: "", email: "", notes: "" });
       setShowForm(false);
       fetchLeads();
@@ -472,6 +507,7 @@ export default function LeadsPage() {
     try {
       await api.patch(`/leads/${id}`, { status });
       toast.success(`Marked ${status}`);
+      fetchStatusCounts();
       fetchReminders();
     } catch {
       toast.error("Update failed");
@@ -527,6 +563,7 @@ export default function LeadsPage() {
     try {
       await api.delete(`/leads/${id}`);
       toast.success("Lead deleted");
+      fetchStatusCounts();
       setExpandedRow(null);
       fetchLeads();
       fetchSourceCounts();
@@ -743,14 +780,25 @@ export default function LeadsPage() {
             <DateRangePicker range={range} onChange={(r) => setRange(r)} />
             <div className="h-5 w-px bg-zinc-200 hidden sm:block" />
             <Input placeholder="Search name, phone, email..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs h-8 text-[13px] min-w-[160px] flex-1" />
-            <select className="border border-zinc-300 rounded px-2.5 py-1.5 text-[13px] bg-white text-zinc-700" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">All statuses</option>
-              {STATUSES.map((s) => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-            </select>
-            <div className="ml-auto flex gap-2">
+                        <div className="ml-auto flex gap-2">
               {isAdmin && <Button variant="outline" onClick={exportCsv} className="h-8 text-[13px]">Export CSV</Button>}
               <Button onClick={() => setShowForm(!showForm)} className="h-8 text-[13px]">+ Add Lead</Button>
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3">
+            {STATUSES.map((st) => {
+              const active = statusFilter === st;
+              return (
+                <button key={st} onClick={() => setStatusFilter(active ? "" : st)}
+                  className={`text-left rounded-xl border px-4 py-3 transition ${active ? "bg-zinc-900 border-zinc-900 text-white shadow-md" : "bg-white border-zinc-200/70 hover:border-zinc-300 hover:shadow-sm"}`}>
+                  <div className={`flex items-center gap-1.5 text-[12px] font-semibold capitalize ${active ? "text-white/80" : "text-zinc-500"}`}>
+                    <span className={`h-2 w-2 rounded-full ${STATUS_DOT[st]}`} />{st}
+                  </div>
+                  <div className="text-[24px] font-extrabold tracking-tight tabular-nums leading-tight mt-0.5">{statusCounts[st] ?? "–"}</div>
+                </button>
+              );
+            })}
           </div>
 
           <p className="text-zinc-500 text-[12px] mb-2">
@@ -772,7 +820,7 @@ export default function LeadsPage() {
           )}
 
           {/* ---------- Leads list (grid, no horizontal scroll) ---------- */}
-          <div className="bg-white rounded-2xl border border-zinc-200/70 shadow-[0_8px_30px_-14px_rgba(16,16,16,0.18)] overflow-hidden">
+          <div className="bg-white rounded-2xl border border-zinc-200/70 shadow-[0_8px_30px_-14px_rgba(16,16,16,0.18)] overflow-hidden text-[13px]">
             {/* Header */}
             <div className={`${GRID} px-5 py-3 bg-zinc-50/80 border-b border-zinc-200 text-[12px] font-semibold text-zinc-400`}>
               <div>Lead</div>
@@ -817,7 +865,7 @@ export default function LeadsPage() {
                     >
                       {/* Lead */}
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`h-9 w-9 rounded-full ${avatarTone(lead.name)} text-[12px] font-bold flex items-center justify-center shrink-0`}>{initials(lead.name)}</span>
+                        <span className={`h-9 w-9 rounded-full ${avatarTone(lead.name)} text-[12px] font-bold flex items-center justify-center shrink-0`}>{leadInitials(lead.name)}</span>
                         <div className="min-w-0">
                           <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[14px] font-bold text-zinc-900">
                             <span className="truncate max-w-full">{lead.name || "-"}</span>
@@ -827,8 +875,8 @@ export default function LeadsPage() {
                             {isDuplicate && <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] px-1.5 py-0.5 rounded">duplicate</span>}
                           </div>
                           <div className="text-[11px] text-zinc-400 truncate">
-                            {created.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                            {!isAllTime ? "" : ` · ${created.toLocaleDateString()}`}
+                            {timeAgo(lead.created_at)} · {created.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            
                             <span className="md:hidden">{lead.phone ? ` · ${lead.phone}` : ""}</span>
                           </div>
                         </div>
