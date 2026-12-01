@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, Fragment } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,11 @@ import { toast } from "sonner";
 import api from "@/lib/api";
 import AppShell from "@/components/AppShell";
 import { initials } from "@/components/icons";
+
+/* ------------------------------------------------------------------ */
+/*  Constants                                                          */
+/* ------------------------------------------------------------------ */
+const STATUSES = ["new", "contacted", "qualified", "won", "lost"];
 
 const statusColors: Record<string, string> = {
   new: "bg-blue-50 text-blue-700 border border-blue-200",
@@ -16,6 +21,38 @@ const statusColors: Record<string, string> = {
   lost: "bg-red-50 text-red-700 border border-red-200",
 };
 
+const SOURCE_TABS = [
+  { id: "", label: "All" },
+  { id: "google_ads", label: "Google Ads", dot: "#059669" },
+  { id: "meta_ads", label: "Meta Ads", dot: "#2563eb" },
+  { id: "website", label: "Website", dot: "#64748b" },
+  { id: "manual", label: "Manual", dot: "#d97706" },
+];
+const ALWAYS_TABS = ["", "manual"];
+
+const QUICK_NOTES = ["Call not picked", "Interested, call back", "Details sent on WhatsApp", "Not interested"];
+
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/*
+  Responsive grid (div based, table nahi) -> kabhi container se bahar nahi jayega.
+  Screen chhoti ho to kam columns dikhte hain, baaki info expand karne par milti hai.
+  md:  Lead | Phone | Status
+  lg:  + City, Quantity
+  xl:  + Source
+  2xl: + Email
+*/
+const GRID =
+  "grid items-center gap-3 grid-cols-[minmax(0,1fr)_128px] " +
+  "md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_128px] " +
+  "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,.9fr)_minmax(0,1fr)_128px] " +
+  "xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,.9fr)_minmax(0,1fr)_minmax(0,.8fr)_128px] " +
+  "2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,.9fr)_minmax(0,1fr)_minmax(0,.8fr)_128px]";
+
+/* ------------------------------------------------------------------ */
+/*  Types                                                              */
+/* ------------------------------------------------------------------ */
 interface Lead {
   id: string;
   name: string | null;
@@ -51,6 +88,9 @@ interface Reminder {
 
 interface RangeSel { start: Date; end: Date; label: string; }
 
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                            */
+/* ------------------------------------------------------------------ */
 function parseNotes(notes: string | null): Record<string, string> {
   const result: Record<string, string> = {};
   if (!notes) return result;
@@ -74,44 +114,6 @@ function normalizePhone(phone: string | null): string | null {
   return digits || null;
 }
 
-const SOURCE_TABS = [
-  { id: "",           label: "All" },
-  { id: "google_ads", label: "Google Ads", dot: "#059669" },
-  { id: "meta_ads",   label: "Meta Ads",   dot: "#2563eb" },
-  { id: "website",    label: "Website",    dot: "#64748b" },
-  { id: "manual",     label: "Manual",     dot: "#d97706" },
-];
-
-// Tabs that are always shown regardless of enabled_sources
-const ALWAYS_TABS = ["", "manual"];
-
-const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/* ---------- Inline SVG icons (shared style with dashboard) ---------- */
-const ic = {
-  dashboard: <path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z" />,
-  leads:     <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
-  team:      <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
-  settings:  <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>,
-  logout:    <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5M21 12H9" /></>,
-  bell:      <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
-  calendar:  <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>,
-  clock:     <><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></>,
-  phone:     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />,
-  mail:      <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></>,
-  chat:      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
-  trash:     <><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /></>,
-  note:      <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" /></>,
-};
-function Icon({ d, size = 15, className = "" }: { d: React.ReactNode; size?: number; className?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-      strokeLinecap="round" strokeLinejoin="round" className={className}>{d}</svg>
-  );
-}
-
-// Format an ISO datetime for the datetime-local input (local time, no seconds)
 function toLocalInput(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -124,8 +126,72 @@ function startOfDay(d: Date): Date { const x = new Date(d); x.setHours(0, 0, 0, 
 function addDays(d: Date, n: number): Date { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function sameDay(a: Date, b: Date): boolean { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
 function fmtShort(d: Date): string { return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }); }
+function allTimeRange(): RangeSel { return { start: new Date(2000, 0, 1), end: addDays(startOfDay(new Date()), 1), label: "All time" }; }
 
-// ---- Calendar date-range picker (same as dashboard) ----
+function toNaiveIso(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+async function copyText(t: string) {
+  try { await navigator.clipboard.writeText(t); toast.success("Copied"); }
+  catch { toast.error("Copy nahi hua"); }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Icons                                                              */
+/* ------------------------------------------------------------------ */
+const ic = {
+  bell: <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
+  calendar: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>,
+  clock: <><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></>,
+  phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />,
+  mail: <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></>,
+  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  trash: <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />,
+  note: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" /></>,
+  copy: <><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
+  chevron: <path d="m6 9 6 6 6-6" />,
+};
+function Icon({ d, size = 15, className = "" }: { d: React.ReactNode; size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" className={className}>{d}</svg>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Small components                                                   */
+/* ------------------------------------------------------------------ */
+function Field({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-zinc-500 mb-0.5">{label}</div>
+      <div className="font-medium text-zinc-800 break-words">{value || "-"}</div>
+    </div>
+  );
+}
+
+// Status badge hi dropdown hai -> alag "Action" column ki zarurat nahi
+function StatusSelect({ value, onChange }: { value: string; onChange: (s: string) => void }) {
+  return (
+    <div className="relative w-full" onClick={(e) => e.stopPropagation()}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Change status"
+        className={`w-full appearance-none cursor-pointer rounded-full pl-3 pr-7 py-1 text-[12px] font-medium capitalize outline-none focus:ring-2 focus:ring-zinc-300 transition ${statusColors[value] || "bg-zinc-100 text-zinc-700 border border-zinc-200"}`}
+      >
+        {STATUSES.map((s) => (
+          <option key={s} value={s} className="bg-white text-zinc-800 capitalize">{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+        ))}
+      </select>
+      <Icon d={ic.chevron} size={12} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 opacity-60" />
+    </div>
+  );
+}
+
+// Calendar date-range picker
 function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: RangeSel) => void }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(() => new Date(range.start.getFullYear(), range.start.getMonth(), 1));
@@ -154,7 +220,7 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
     else if (id === "90d") applyRange(addDays(today, -89), today, "Last 90 days");
     else if (id === "this") applyRange(new Date(n.getFullYear(), n.getMonth(), 1), today, "This Month");
     else if (id === "last") applyRange(new Date(n.getFullYear(), n.getMonth() - 1, 1), new Date(n.getFullYear(), n.getMonth(), 0), "Last Month");
-    else if (id === "all") { onChange({ start: new Date(2000, 0, 1), end: addDays(today, 1), label: "All time" }); setOpen(false); }
+    else if (id === "all") { onChange(allTimeRange()); setOpen(false); }
   }
   function clickDay(d: Date) {
     if (d > today) return;
@@ -182,14 +248,14 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
       </button>
       {open && (<>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <div className="absolute z-50 mt-1 bg-white border border-zinc-200 rounded-lg shadow-xl flex overflow-hidden" style={{ minWidth: 480 }}>
-          <div className="w-40 border-r border-zinc-100 py-2 max-h-[340px] overflow-y-auto">
+        <div className="absolute left-0 z-50 mt-1 bg-white border border-zinc-200 rounded-lg shadow-xl flex flex-col sm:flex-row overflow-hidden w-[min(480px,calc(100vw-2rem))]">
+          <div className="sm:w-40 border-b sm:border-b-0 sm:border-r border-zinc-100 py-2 grid grid-cols-3 sm:block sm:max-h-[340px] sm:overflow-y-auto">
             {presets.map((p) => (
               <button key={p.id} onClick={() => pickPreset(p.id)}
-                className={`w-full text-left px-4 py-1.5 text-[13px] hover:bg-zinc-50 transition ${range.label === p.label ? "bg-zinc-100 text-zinc-900 font-medium" : "text-zinc-600"}`}>{p.label}</button>
+                className={`w-full text-left px-3 sm:px-4 py-1.5 text-[12px] sm:text-[13px] hover:bg-zinc-50 transition ${range.label === p.label ? "bg-zinc-100 text-zinc-900 font-medium" : "text-zinc-600"}`}>{p.label}</button>
             ))}
           </div>
-          <div className="p-4" style={{ width: 320 }}>
+          <div className="p-4 flex-1 min-w-0">
             <div className="flex items-center justify-between mb-3">
               <button onClick={() => setView(new Date(y, mo - 1, 1))} className="w-7 h-7 rounded hover:bg-zinc-100 text-zinc-600">‹</button>
               <span className="text-[13px] font-semibold text-zinc-800">{MONTHS[mo]} {y}</span>
@@ -217,6 +283,9 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
   );
 }
 
+/* ------------------------------------------------------------------ */
+/*  Page                                                               */
+/* ------------------------------------------------------------------ */
 export default function LeadsPage() {
   const router = useRouter();
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -231,11 +300,9 @@ export default function LeadsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", email: "", notes: "" });
 
-  // Which lead sources this client has enabled (set by agency). Default: all on.
   const [enabledSources, setEnabledSources] = useState<string[]>(["google_ads", "meta_ads", "website"]);
   const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
 
-  // Per-expanded-lead state
   const [activities, setActivities] = useState<Activity[]>([]);
   const [newNote, setNewNote] = useState("");
   const [followUpInput, setFollowUpInput] = useState("");
@@ -244,19 +311,11 @@ export default function LeadsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
-
-  // Date range filter (calendar picker). Default = All time (show everything).
-  const [range, setRange] = useState<RangeSel>(() => {
-    const today = startOfDay(new Date());
-    return { start: new Date(2000, 0, 1), end: addDays(today, 1), label: "All time" };
-  });
+  const [range, setRange] = useState<RangeSel>(() => allTimeRange());
 
   useEffect(() => {
     const token = localStorage.getItem("token");
-    if (!token) {
-      router.push("/login");
-      return;
-    }
+    if (!token) { router.push("/login"); return; }
     if (localStorage.getItem("role") === "super_admin") { router.push("/agency"); return; }
     fetchTenant();
     fetchLeads();
@@ -268,8 +327,16 @@ export default function LeadsPage() {
     return () => clearTimeout(id);
   }, [search, statusFilter, sourceFilter, range]);
 
-  // Tab counts depend only on the date range
   useEffect(() => { fetchSourceCounts(); }, [range]);
+
+  // Esc se expanded row / reminders band
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setExpandedRow(null); setShowReminders(false); }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
 
   async function fetchTenant() {
     try {
@@ -281,21 +348,11 @@ export default function LeadsPage() {
         logo: res.data.logo_url || "",
         color: res.data.accent_color || "#111827",
       });
-    } catch {
-      // if it fails, keep default (all sources shown)
-    }
-  }
-
-  // Format a Date as naive local ISO (no timezone) so it matches how
-  // created_at is stored/compared. App is single-timezone (India).
-  function toNaiveIso(d: Date): string {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    } catch {}
   }
 
   async function fetchLeads() {
     try {
-      // Date range goes to the server, so any month works regardless of total lead count.
       const params: Record<string, string> = {
         limit: "5000",
         start: toNaiveIso(range.start),
@@ -316,7 +373,6 @@ export default function LeadsPage() {
 
   async function fetchSourceCounts() {
     try {
-      // Tab counts follow the selected date range, same as the table below
       const res = await api.get("/leads/stats/sources", {
         params: { start: toNaiveIso(range.start), end: toNaiveIso(range.end) },
       });
@@ -348,15 +404,24 @@ export default function LeadsPage() {
   }
 
   function openRow(lead: Lead) {
-    const isOpen = expandedRow === lead.id;
-    if (isOpen) {
-      setExpandedRow(null);
-      return;
-    }
+    if (expandedRow === lead.id) { setExpandedRow(null); return; }
     setExpandedRow(lead.id);
     setNewNote("");
     setFollowUpInput(toLocalInput(lead.follow_up_at));
     fetchActivities(lead.id);
+  }
+
+  // Reminder list se seedha us lead par jump
+  function jumpToLead(r: Reminder) {
+    setShowReminders(false);
+    if (!leads.some((l) => l.id === r.id)) {
+      setSearch(""); setStatusFilter(""); setSourceFilter(""); setRange(allTimeRange());
+    }
+    setExpandedRow(r.id);
+    setNewNote("");
+    setFollowUpInput(toLocalInput(r.follow_up_at));
+    fetchActivities(r.id);
+    setTimeout(() => document.getElementById(`lead-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 450);
   }
 
   async function createLead() {
@@ -372,21 +437,25 @@ export default function LeadsPage() {
     }
   }
 
+  // Optimistic update: UI turant badal jata hai, fail hua to wapas
   async function updateStatus(id: string, status: string) {
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
     try {
       await api.patch(`/leads/${id}`, { status });
-      fetchLeads();
+      toast.success(`Marked ${status}`);
       fetchReminders();
     } catch {
       toast.error("Update failed");
+      fetchLeads();
     }
   }
 
-  async function saveFollowUp(leadId: string) {
+  // override: "Clear" aur presets ke liye (stale state bug fix)
+  async function saveFollowUp(leadId: string, override?: string) {
     try {
-      // Send as local naive datetime (no UTC conversion) so the displayed
-      // time matches what was picked. App is single-timezone (India).
-      const val = followUpInput ? followUpInput + ":00" : null;
+      const input = override !== undefined ? override : followUpInput;
+      const val = input ? input + ":00" : null;
+      if (override !== undefined) setFollowUpInput(override);
       await api.patch(`/leads/${leadId}`, { follow_up_at: val });
       toast.success(val ? "Reminder set" : "Reminder cleared");
       fetchLeads();
@@ -396,11 +465,22 @@ export default function LeadsPage() {
     }
   }
 
-  async function addNote(leadId: string) {
-    if (!newNote.trim()) return;
+  function presetReminder(leadId: string, kind: "1h" | "tom" | "3d" | "week") {
+    const d = new Date();
+    if (kind === "1h") d.setHours(d.getHours() + 1);
+    else {
+      d.setDate(d.getDate() + (kind === "tom" ? 1 : kind === "3d" ? 3 : 7));
+      d.setHours(10, 0, 0, 0);
+    }
+    saveFollowUp(leadId, toLocalInput(d.toISOString()));
+  }
+
+  async function addNote(leadId: string, text?: string) {
+    const body = (text ?? newNote).trim();
+    if (!body) return;
     setSavingNote(true);
     try {
-      await api.post(`/leads/${leadId}/activities`, { note: newNote.trim(), activity_type: "note" });
+      await api.post(`/leads/${leadId}/activities`, { note: body, activity_type: "note" });
       setNewNote("");
       fetchActivities(leadId);
       toast.success("Note added");
@@ -480,24 +560,18 @@ export default function LeadsPage() {
     return sourceCounts[tabId] || 0;
   }
 
-  // Only show tabs the agency has enabled (All + Manual always shown).
-  const visibleTabs = SOURCE_TABS.filter(
-    (t) => ALWAYS_TABS.includes(t.id) || enabledSources.includes(t.id)
-  );
+  const visibleTabs = SOURCE_TABS.filter((t) => ALWAYS_TABS.includes(t.id) || enabledSources.includes(t.id));
 
-  // Follow-up badge for a lead row
   function followUpBadge(lead: Lead) {
     if (!lead.follow_up_at) return null;
     if (lead.status === "won" || lead.status === "lost") return null;
     const due = new Date(lead.follow_up_at);
     const now = new Date();
-    const isOverdue = due < now;
-    const isToday = due.toDateString() === now.toDateString();
     let cls = "bg-zinc-100 text-zinc-600";
     let label = due.toLocaleDateString();
-    if (isOverdue) { cls = "bg-red-50 text-red-700 border border-red-200"; label = "Overdue"; }
-    else if (isToday) { cls = "bg-amber-50 text-amber-800 border border-amber-200"; label = "Due today"; }
-    return <span className={`ml-2 inline-block text-[10px] px-1.5 py-0.5 rounded ${cls}`}>{label}</span>;
+    if (due < now) { cls = "bg-red-50 text-red-700 border border-red-200"; label = "Overdue"; }
+    else if (due.toDateString() === now.toDateString()) { cls = "bg-amber-50 text-amber-800 border border-amber-200"; label = "Due today"; }
+    return <span className={`inline-block text-[10px] px-1.5 py-0.5 rounded ${cls}`}>{label}</span>;
   }
 
   const nowTs = new Date();
@@ -515,7 +589,6 @@ export default function LeadsPage() {
 
   const duplicateIds = buildDuplicateMap();
 
-  // ---- Date range filtering + day grouping ----
   const _today0 = startOfDay(new Date());
   const _yest0 = addDays(_today0, -1);
 
@@ -538,14 +611,8 @@ export default function LeadsPage() {
   const isAllTime = range.label === "All time";
   let lastDayLabel: string | null = null;
 
-  const isAdmin = (typeof window !== "undefined" && localStorage.getItem("role") !== "member");
+  const isAdmin = typeof window !== "undefined" && localStorage.getItem("role") !== "member";
   const logout = () => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); };
-  const nav = [
-    { label: "Dashboard", path: "/dashboard", icon: ic.dashboard },
-    { label: "Leads", path: "/leads", icon: ic.leads },
-    ...(isAdmin ? [{ label: "Team", path: "/team", icon: ic.team }] : []),
-    { label: "Settings", path: "/settings", icon: ic.settings },
-  ];
 
   return (
     <AppShell brand={brand} active="/leads" onLogout={logout} isAdmin={isAdmin}
@@ -557,8 +624,11 @@ export default function LeadsPage() {
           )}
         </button>
       }>
+      <style>{`@keyframes leadOpen{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.lead-open{animation:leadOpen .18s ease-out}@media (prefers-reduced-motion:reduce){.lead-open{animation:none}}`}</style>
 
-        {/* Page top bar */}
+      {/* min-w-0 = flex parent ke andar content ko phailne se rokta hai (main fix) */}
+      <div className="min-w-0 w-full max-w-full">
+        {/* Top bar */}
         <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 z-20">
           <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 mr-1">Leads</h1>
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -584,14 +654,12 @@ export default function LeadsPage() {
           </div>
         </div>
 
-        <div className="px-4 sm:px-6 py-5 max-w-[1600px] w-full mx-auto flex-1">
-          {/* Reminders banner */}
+        <div className="px-4 sm:px-6 py-5 max-w-[1600px] w-full mx-auto">
+          {/* Reminder banner */}
           {(overdueCount > 0 || todayCount > 0) && (
-            <div
-              className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 cursor-pointer flex items-center gap-2"
-              onClick={() => setShowReminders((v) => !v)}
-            >
-              <Icon d={ic.clock} size={14} className="text-amber-700" />
+            <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 cursor-pointer flex items-center gap-2 hover:bg-amber-100/60 transition"
+              onClick={() => setShowReminders((v) => !v)}>
+              <Icon d={ic.clock} size={14} className="text-amber-700 shrink-0" />
               <span className="text-[13px] text-amber-900 font-medium">
                 {overdueCount > 0 && <span className="text-red-700">{overdueCount} overdue</span>}
                 {overdueCount > 0 && todayCount > 0 && " · "}
@@ -601,9 +669,9 @@ export default function LeadsPage() {
             </div>
           )}
 
-          {/* Reminders panel */}
+          {/* Reminder panel */}
           {showReminders && (
-            <div className="mb-3 rounded-md border border-zinc-200 bg-white p-4">
+            <div className="mb-3 rounded-md border border-zinc-200 bg-white p-4 lead-open">
               <div className="flex justify-between items-center mb-2">
                 <h3 className="font-semibold text-[13px] text-zinc-800">Pending Follow-ups ({reminders.length})</h3>
                 <button onClick={() => setShowReminders(false)} className="text-xs text-zinc-500 hover:underline">Close</button>
@@ -616,15 +684,13 @@ export default function LeadsPage() {
                     const due = r.follow_up_at ? new Date(r.follow_up_at) : null;
                     const overdue = isReminderOverdue(r);
                     return (
-                      <div
-                        key={r.id}
-                        className={`flex items-center justify-between text-[13px] px-3 py-2 rounded ${overdue ? "bg-red-50" : "bg-zinc-50"}`}
-                      >
-                        <div>
+                      <div key={r.id} onClick={() => jumpToLead(r)}
+                        className={`flex items-center justify-between gap-3 text-[13px] px-3 py-2 rounded cursor-pointer transition ${overdue ? "bg-red-50 hover:bg-red-100/70" : "bg-zinc-50 hover:bg-zinc-100"}`}>
+                        <div className="min-w-0 truncate">
                           <span className="font-medium">{r.name || "Unknown"}</span>
                           <span className="text-zinc-500 ml-2">{r.phone}</span>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 shrink-0">
                           <span className={`text-xs ${overdue ? "text-red-700 font-medium" : "text-zinc-600"}`}>
                             {due ? due.toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
                             {overdue && " (overdue)"}
@@ -641,18 +707,14 @@ export default function LeadsPage() {
             </div>
           )}
 
-          {/* Filter bar — calendar date range + search + status + actions */}
+          {/* Filter bar */}
           <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-2.5 mb-3 flex flex-wrap gap-2 items-center">
             <DateRangePicker range={range} onChange={(r) => setRange(r)} />
             <div className="h-5 w-px bg-zinc-200 hidden sm:block" />
-            <Input placeholder="Search name, phone, email..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs h-8 text-[13px]" />
+            <Input placeholder="Search name, phone, email..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs h-8 text-[13px] min-w-[160px] flex-1" />
             <select className="border border-zinc-300 rounded px-2.5 py-1.5 text-[13px] bg-white text-zinc-700" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">All statuses</option>
-              <option value="new">New</option>
-              <option value="contacted">Contacted</option>
-              <option value="qualified">Qualified</option>
-              <option value="won">Won</option>
-              <option value="lost">Lost</option>
+              {STATUSES.map((s) => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
             </select>
             <div className="ml-auto flex gap-2">
               {isAdmin && <Button variant="outline" onClick={exportCsv} className="h-8 text-[13px]">Export CSV</Button>}
@@ -668,7 +730,7 @@ export default function LeadsPage() {
           </p>
 
           {showForm && (
-            <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4 mb-3 grid grid-cols-2 gap-3">
+            <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4 mb-3 grid grid-cols-1 sm:grid-cols-2 gap-3 lead-open">
               <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               <Input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               <Input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -678,154 +740,199 @@ export default function LeadsPage() {
             </div>
           )}
 
-          <div className="bg-white rounded-xl border border-zinc-200/70 shadow-[0_1px_2px_rgba(16,16,16,0.04)] overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead className="bg-zinc-50 border-b border-zinc-200">
-                <tr className="text-[11px] uppercase tracking-wide">
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500 whitespace-nowrap">Date</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Name</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Phone</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500 hidden xl:table-cell">Email</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">City</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Quantity</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Source</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Status</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-zinc-500">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {displayLeads.length === 0 && (
-                  <tr><td colSpan={9} className="text-center py-12 text-zinc-400">
-                    {!isAllTime ? "No leads in this period" : (sourceFilter === "meta_ads" ? "No Meta Ads leads yet" : "No leads match these filters")}
-                  </td></tr>
-                )}
-                {displayLeads.map((lead) => {
-                  const parsed = parseNotes(lead.notes);
-                  const quantity = parsed.quantity || parsed.message || parsed.requirement || "";
-                  const isExpanded = expandedRow === lead.id;
-                  const isDuplicate = duplicateIds.has(lead.id);
-                  const grpLabel = dayLabel(lead.created_at);
-                  const showGroup = grpLabel !== lastDayLabel;
-                  lastDayLabel = grpLabel;
-                  return (
-                    <Fragment key={lead.id}>
-                      {showGroup && (
-                        <tr className="bg-zinc-50/80">
-                          <td colSpan={9} className="px-4 py-1.5 text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">{grpLabel}</td>
-                        </tr>
-                      )}
-                      <tr
-                        className={`border-b border-zinc-100 hover:bg-zinc-50/70 cursor-pointer ${isExpanded ? "bg-primary/5" : ""} ${isDuplicate ? "bg-amber-50/40" : ""}`}
-                        onClick={() => openRow(lead)}
-                      >
-                        <td className="px-4 py-2 text-xs text-zinc-500 whitespace-nowrap">
-                          {new Date(lead.created_at).toLocaleDateString()}
-                          <div className="text-[10px] text-zinc-400">{new Date(lead.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
-                        </td>
-                        <td className="px-4 py-2 font-medium text-zinc-800">
-                          <div className="flex items-center gap-2.5">
-                            <span className="h-8 w-8 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-semibold flex items-center justify-center shrink-0">{initials(lead.name)}</span>
-                            <span className="flex items-center flex-wrap gap-y-1">
-                          {lead.name || "-"}
-                          {lead.gclid && <span className="ml-2 inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-1.5 py-0.5 rounded">gclid</span>}
-                          {lead.fbclid && <span className="ml-2 inline-block bg-blue-50 text-blue-700 border border-blue-200 text-[10px] px-1.5 py-0.5 rounded">fbclid</span>}
-                          {followUpBadge(lead)}
-                          {isDuplicate && <span className="ml-2 inline-block bg-amber-50 text-amber-800 border border-amber-200 text-[10px] px-1.5 py-0.5 rounded">duplicate</span>}
-                        
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-2 whitespace-nowrap">
-                          {lead.phone ? <a href={`tel:${lead.phone}`} onClick={(e) => e.stopPropagation()} className="font-medium text-zinc-800 hover:text-primary hover:underline">{lead.phone}</a> : "-"}
-                        </td>
-                        <td className="px-4 py-2 text-xs text-zinc-600 max-w-[180px] truncate hidden xl:table-cell" title={lead.email || ""}>{lead.email || "-"}</td>
-                        <td className="px-4 py-2 whitespace-nowrap text-zinc-700">{parsed.city || "-"}</td>
-                        <td className="px-4 py-2 whitespace-nowrap text-xs">{quantity ? <span className="bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded font-medium">{quantity}</span> : "-"}</td>
-                        <td className="px-4 py-2 capitalize text-xs whitespace-nowrap text-zinc-600">{lead.source.replace("_", " ")}</td>
-                        <td className="px-4 py-2"><span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap capitalize ${statusColors[lead.status] || "bg-zinc-100 text-zinc-700"}`}>{lead.status}</span></td>
-                        <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
-                          <select className="text-xs border border-zinc-300 rounded px-2 py-1 bg-white" value={lead.status} onChange={(e) => updateStatus(lead.id, e.target.value)}>
-                            <option value="new">New</option>
-                            <option value="contacted">Contacted</option>
-                            <option value="qualified">Qualified</option>
-                            <option value="won">Won</option>
-                            <option value="lost">Lost</option>
-                          </select>
-                        </td>
-                      </tr>
+          {/* ---------- Leads list (grid, no horizontal scroll) ---------- */}
+          <div className="bg-white rounded-xl border border-zinc-200/70 shadow-[0_1px_2px_rgba(16,16,16,0.04)] overflow-hidden">
+            {/* Header */}
+            <div className={`${GRID} px-4 py-2.5 bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase tracking-wide font-medium text-zinc-500`}>
+              <div>Lead</div>
+              <div className="hidden md:block">Phone</div>
+              <div className="hidden 2xl:block">Email</div>
+              <div className="hidden lg:block">City</div>
+              <div className="hidden lg:block">Quantity</div>
+              <div className="hidden xl:block">Source</div>
+              <div>Status</div>
+            </div>
 
-                      {isExpanded && (
-                        <tr className="bg-zinc-50/60 border-b border-zinc-100">
-                          <td colSpan={9} className="px-6 py-4">
-                            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-                            <div className="lg:col-span-2 space-y-4">
-                            {/* Top: details + contact buttons */}
-                            <div className="grid grid-cols-2 gap-4 text-xs bg-white border border-zinc-200/70 rounded-xl p-4">
-                              <div><div className="text-zinc-500 mb-0.5">Submitted</div><div className="font-medium text-zinc-800">{new Date(lead.created_at).toLocaleString()}</div></div>
-                              <div><div className="text-zinc-500 mb-0.5">Form</div><div className="font-medium text-zinc-800">{parsed.form || "-"}</div></div>
-                              <div><div className="text-zinc-500 mb-0.5">UTM Source</div><div className="font-medium text-zinc-800">{lead.utm_source || "-"}</div></div>
-                              <div><div className="text-zinc-500 mb-0.5">UTM Campaign</div><div className="font-medium text-zinc-800">{lead.utm_campaign || "-"}</div></div>
-                              <div className="col-span-2"><div className="text-zinc-500 mb-0.5">Notes (raw)</div><div className="font-medium whitespace-pre-line bg-white border border-zinc-200 rounded p-2 text-zinc-800">{lead.notes || "-"}</div></div>
+            {displayLeads.length === 0 && (
+              <div className="text-center py-12 text-zinc-400 text-[13px]">
+                {!isAllTime ? "No leads in this period" : (sourceFilter === "meta_ads" ? "No Meta Ads leads yet" : "No leads match these filters")}
+              </div>
+            )}
+
+            {displayLeads.map((lead) => {
+              const parsed = parseNotes(lead.notes);
+              const quantity = parsed.quantity || parsed.message || parsed.requirement || "";
+              const isExpanded = expandedRow === lead.id;
+              const isDuplicate = duplicateIds.has(lead.id);
+              const grpLabel = dayLabel(lead.created_at);
+              const showGroup = grpLabel !== lastDayLabel;
+              lastDayLabel = grpLabel;
+              const srcDot = SOURCE_TABS.find((t) => t.id === lead.source)?.dot;
+              const created = new Date(lead.created_at);
+
+              return (
+                <div key={lead.id}>
+                  {showGroup && (
+                    <div className="px-4 py-1.5 bg-zinc-50/80 border-b border-zinc-100 text-[11px] font-semibold text-zinc-500 uppercase tracking-wide">{grpLabel}</div>
+                  )}
+                  <div id={`lead-${lead.id}`} className={`border-b border-zinc-100 ${isExpanded ? "bg-zinc-50/70" : ""}`}>
+                    {/* Row */}
+                    <div
+                      className={`${GRID} group px-4 py-2.5 cursor-pointer transition hover:bg-zinc-50/80 ${isDuplicate && !isExpanded ? "bg-amber-50/40" : ""} ${isExpanded ? "border-l-2 border-l-zinc-900" : "border-l-2 border-l-transparent"}`}
+                      onClick={() => openRow(lead)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === "Enter") openRow(lead); }}
+                    >
+                      {/* Lead */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="h-8 w-8 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-semibold flex items-center justify-center shrink-0">{initials(lead.name)}</span>
+                        <div className="min-w-0">
+                          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 font-medium text-zinc-800">
+                            <span className="truncate max-w-full">{lead.name || "-"}</span>
+                            {lead.gclid && <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-1.5 py-0.5 rounded">gclid</span>}
+                            {lead.fbclid && <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] px-1.5 py-0.5 rounded">fbclid</span>}
+                            {followUpBadge(lead)}
+                            {isDuplicate && <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] px-1.5 py-0.5 rounded">duplicate</span>}
+                          </div>
+                          <div className="text-[11px] text-zinc-400 truncate">
+                            {created.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            {!isAllTime ? "" : ` · ${created.toLocaleDateString()}`}
+                            <span className="md:hidden">{lead.phone ? ` · ${lead.phone}` : ""}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Phone + quick actions (hover) */}
+                      <div className="hidden md:flex items-center gap-1.5 min-w-0" onClick={(e) => e.stopPropagation()}>
+                        {lead.phone ? (
+                          <>
+                            <a href={`tel:${lead.phone}`} className="font-medium text-zinc-800 hover:underline truncate">{lead.phone}</a>
+                            <span className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition shrink-0">
+                              <a href={waLink(lead.phone)} target="_blank" rel="noreferrer" title="WhatsApp" className="p-1 rounded text-emerald-700 hover:bg-emerald-50"><Icon d={ic.chat} size={13} /></a>
+                              <button onClick={() => copyText(lead.phone as string)} title="Copy number" className="p-1 rounded text-zinc-500 hover:bg-zinc-100"><Icon d={ic.copy} size={13} /></button>
+                            </span>
+                          </>
+                        ) : "-"}
+                      </div>
+
+                      {/* Email (2xl) */}
+                      <div className="hidden 2xl:block text-xs text-zinc-600 truncate" title={lead.email || ""}>{lead.email || "-"}</div>
+
+                      {/* City (lg) */}
+                      <div className="hidden lg:block text-zinc-700 truncate" title={parsed.city || ""}>{parsed.city || "-"}</div>
+
+                      {/* Quantity (lg) */}
+                      <div className="hidden lg:block text-xs min-w-0">
+                        {quantity ? <span className="inline-block max-w-full truncate align-middle bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded font-medium" title={quantity}>{quantity}</span> : "-"}
+                      </div>
+
+                      {/* Source (xl) */}
+                      <div className="hidden xl:flex items-center gap-1.5 text-xs text-zinc-600 capitalize min-w-0">
+                        {srcDot && <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: srcDot }} />}
+                        <span className="truncate">{lead.source.replace("_", " ")}</span>
+                      </div>
+
+                      {/* Status = dropdown (Status + Action merged) */}
+                      <StatusSelect value={lead.status} onChange={(s) => updateStatus(lead.id, s)} />
+                    </div>
+
+                    {/* Expanded panel */}
+                    {isExpanded && (
+                      <div className="px-4 sm:px-6 pb-5 pt-1 lead-open" onClick={(e) => e.stopPropagation()}>
+                        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 min-w-0">
+                          {/* Left */}
+                          <div className="lg:col-span-2 space-y-3 min-w-0">
+                            {/* Stage stepper */}
+                            <div className="bg-white border border-zinc-200/70 rounded-xl p-3 flex flex-wrap gap-1.5">
+                              {STATUSES.map((s) => (
+                                <button key={s} onClick={() => updateStatus(lead.id, s)}
+                                  className={`px-3 py-1 rounded-full text-[12px] font-medium capitalize transition ${lead.status === s ? `${statusColors[s]} ring-2 ring-offset-1 ring-zinc-300` : "bg-white border border-zinc-200 text-zinc-500 hover:bg-zinc-50"}`}>
+                                  {s}
+                                </button>
+                              ))}
                             </div>
 
+                            {/* Details */}
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs bg-white border border-zinc-200/70 rounded-xl p-4">
+                              <Field label="Submitted" value={created.toLocaleString()} />
+                              <Field label="Form" value={parsed.form} />
+                              <Field label="Email" value={lead.email} />
+                              <Field label="City" value={parsed.city} />
+                              <Field label="Quantity" value={quantity} />
+                              <Field label="Source" value={lead.source.replace("_", " ")} />
+                              <Field label="UTM Source" value={lead.utm_source} />
+                              <Field label="UTM Campaign" value={lead.utm_campaign} />
+                              <div className="col-span-2 min-w-0">
+                                <div className="text-zinc-500 mb-0.5">Notes (raw)</div>
+                                <div className="font-medium whitespace-pre-line break-words bg-zinc-50 border border-zinc-200 rounded p-2 text-zinc-800 max-h-28 overflow-y-auto">{lead.notes || "-"}</div>
+                              </div>
+                            </div>
+
+                            {/* Contact buttons */}
                             <div className="flex gap-2 flex-wrap items-center">
-                              {lead.phone && <a href={`tel:${lead.phone}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-zinc-900 text-white px-3 py-1.5 rounded hover:bg-zinc-700 transition"><Icon d={ic.phone} size={12} />Call</a>}
-                              {lead.phone && <a href={waLink(lead.phone)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-emerald-700 text-white px-3 py-1.5 rounded hover:bg-emerald-600 transition"><Icon d={ic.chat} size={12} />WhatsApp</a>}
-                              {lead.email && <a href={`mailto:${lead.email}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-xs bg-zinc-600 text-white px-3 py-1.5 rounded hover:bg-zinc-500 transition"><Icon d={ic.mail} size={12} />Email</a>}
+                              {lead.phone && <a href={`tel:${lead.phone}`} className="flex items-center gap-1.5 text-xs bg-zinc-900 text-white px-3 py-1.5 rounded hover:bg-zinc-700 transition"><Icon d={ic.phone} size={12} />Call</a>}
+                              {lead.phone && <a href={waLink(lead.phone)} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-xs bg-emerald-700 text-white px-3 py-1.5 rounded hover:bg-emerald-600 transition"><Icon d={ic.chat} size={12} />WhatsApp</a>}
+                              {lead.email && <a href={`mailto:${lead.email}`} className="flex items-center gap-1.5 text-xs bg-zinc-600 text-white px-3 py-1.5 rounded hover:bg-zinc-500 transition"><Icon d={ic.mail} size={12} />Email</a>}
                               {isAdmin && (
                                 <div className="ml-auto">
-                                  <button onClick={(e) => { e.stopPropagation(); deleteLead(lead.id, lead.name); }} disabled={deletingId === lead.id} className="flex items-center gap-1.5 text-xs bg-white border border-red-300 text-red-700 px-3 py-1.5 rounded hover:bg-red-50 disabled:opacity-50 transition">
+                                  <button onClick={() => deleteLead(lead.id, lead.name)} disabled={deletingId === lead.id} className="flex items-center gap-1.5 text-xs bg-white border border-red-300 text-red-700 px-3 py-1.5 rounded hover:bg-red-50 disabled:opacity-50 transition">
                                     <Icon d={ic.trash} size={12} />{deletingId === lead.id ? "Deleting..." : "Delete"}
                                   </button>
                                 </div>
                               )}
                             </div>
 
-                            {/* Follow-up reminder */}
-                            <div className="bg-white border border-zinc-200/70 rounded-xl p-4" onClick={(e) => e.stopPropagation()}>
+                            {/* Follow-up */}
+                            <div className="bg-white border border-zinc-200/70 rounded-xl p-4">
                               <div className="text-xs font-semibold text-zinc-700 mb-2 flex items-center gap-1.5"><Icon d={ic.clock} size={12} className="text-zinc-400" />Follow-up Reminder</div>
+                              <div className="flex flex-wrap gap-1.5 mb-2">
+                                {([["1h", "In 1 hour"], ["tom", "Tomorrow 10am"], ["3d", "In 3 days"], ["week", "Next week"]] as const).map(([k, label]) => (
+                                  <button key={k} onClick={() => presetReminder(lead.id, k)} className="text-[11px] px-2.5 py-1 rounded-full border border-zinc-200 text-zinc-600 hover:bg-zinc-100 transition">{label}</button>
+                                ))}
+                              </div>
                               <div className="flex flex-wrap gap-2 items-center">
-                                <input
-                                  type="datetime-local"
-                                  value={followUpInput}
-                                  onChange={(e) => setFollowUpInput(e.target.value)}
-                                  className="border border-zinc-300 rounded px-2 py-1.5 text-xs"
-                                />
+                                <input type="datetime-local" value={followUpInput} onChange={(e) => setFollowUpInput(e.target.value)} className="border border-zinc-300 rounded px-2 py-1.5 text-xs max-w-full" />
                                 <button onClick={() => saveFollowUp(lead.id)} className="text-xs bg-primary text-white px-3.5 py-1.5 rounded-lg hover:bg-primary/90 transition font-medium">Set reminder</button>
                                 {lead.follow_up_at && (
-                                  <button onClick={() => { setFollowUpInput(""); saveFollowUp(lead.id); }} className="text-xs text-red-600 hover:underline">Clear</button>
-                                )}
-                                {lead.follow_up_at && (
-                                  <span className="text-xs text-zinc-500">Current: {new Date(lead.follow_up_at).toLocaleString()}</span>
+                                  <button onClick={() => saveFollowUp(lead.id, "")} className="text-xs text-red-600 hover:underline">Clear</button>
                                 )}
                               </div>
+                              {lead.follow_up_at && (
+                                <div className="text-[11px] text-zinc-500 mt-2">Current: {new Date(lead.follow_up_at).toLocaleString()}</div>
+                              )}
                             </div>
+                          </div>
 
-                            </div>
-                            <div className="lg:col-span-3">
-                            {/* Notes / Activity log */}
-                            <div className="bg-white border border-zinc-200/70 rounded-xl p-4 h-full" onClick={(e) => e.stopPropagation()}>
+                          {/* Right: Notes */}
+                          <div className="lg:col-span-3 min-w-0">
+                            <div className="bg-white border border-zinc-200/70 rounded-xl p-4 h-full">
                               <div className="text-xs font-semibold text-zinc-700 mb-2 flex items-center gap-1.5"><Icon d={ic.note} size={12} className="text-zinc-400" />Notes & Activity</div>
-                              <div className="flex gap-2 mb-3">
+                              <div className="flex gap-2 mb-2">
                                 <input
                                   type="text"
                                   placeholder="What was discussed? e.g. Called, interested in 500 pcs..."
                                   value={newNote}
                                   onChange={(e) => setNewNote(e.target.value)}
                                   onKeyDown={(e) => { if (e.key === "Enter") addNote(lead.id); }}
-                                  className="flex-1 border border-zinc-300 rounded px-2 py-1.5 text-xs"
+                                  className="flex-1 min-w-0 border border-zinc-300 rounded px-2 py-1.5 text-xs"
                                 />
                                 <button onClick={() => addNote(lead.id)} disabled={savingNote || !newNote.trim()} className="text-xs bg-primary text-white px-4 py-1.5 rounded-lg hover:bg-primary/90 disabled:opacity-50 transition font-medium">
                                   {savingNote ? "..." : "Add"}
                                 </button>
                               </div>
+                              <div className="flex flex-wrap gap-1.5 mb-3">
+                                {QUICK_NOTES.map((q) => (
+                                  <button key={q} onClick={() => addNote(lead.id, q)} disabled={savingNote} className="text-[11px] px-2.5 py-1 rounded-full border border-zinc-200 text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 transition">+ {q}</button>
+                                ))}
+                              </div>
                               {activities.length === 0 ? (
                                 <p className="text-xs text-zinc-400">No notes yet. Add what was discussed with this lead.</p>
                               ) : (
-                                <div className="space-y-3 max-h-80 overflow-y-auto">
+                                <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                                   {activities.map((a) => (
                                     <div key={a.id} className="text-xs border-l-2 border-primary/40 pl-3">
-                                      <div className="text-zinc-700">{a.note}</div>
+                                      <div className="text-zinc-700 break-words">{a.note}</div>
                                       <div className="text-[10px] text-zinc-400">
                                         {a.created_by ? <span className="font-medium text-zinc-500">{a.created_by}</span> : null}
                                         {a.created_by && a.created_at ? " · " : ""}
@@ -836,19 +943,19 @@ export default function LeadsPage() {
                                 </div>
                               )}
                             </div>
-                            </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
+
           <div className="text-center text-[11px] text-zinc-400 py-5">Powered by <span className="font-medium text-zinc-500">Brandbanalo</span></div>
         </div>
+      </div>
     </AppShell>
   );
 }
