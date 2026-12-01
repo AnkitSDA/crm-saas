@@ -196,6 +196,7 @@ const ic = {
   note: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" /></>,
   copy: <><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
+  x: <path d="M18 6 6 18M6 6l12 12" />,
 };
 function Icon({ d, size = 15, className = "" }: { d: React.ReactNode; size?: number; className?: string }) {
   return (
@@ -530,6 +531,33 @@ export default function LeadsPage() {
     }
   }
 
+  async function clearReminder(id: string) {
+    setReminders((prev) => prev.filter((r) => r.id !== id));
+    try {
+      await api.patch(`/leads/${id}`, { follow_up_at: null });
+      toast.success("Reminder removed");
+      fetchLeads();
+    } catch {
+      toast.error("Could not remove reminder");
+      fetchReminders();
+    }
+  }
+
+  async function clearAllOverdue() {
+    const ids = reminders.filter((r) => isReminderOverdue(r)).map((r) => r.id);
+    if (!ids.length) return;
+    if (!confirm(`${ids.length} overdue reminders hata du? Leads delete nahi hongi, sirf reminder hatega.`)) return;
+    setReminders((prev) => prev.filter((r) => !ids.includes(r.id)));
+    try {
+      await Promise.all(ids.map((id) => api.patch(`/leads/${id}`, { follow_up_at: null })));
+      toast.success("Overdue reminders removed");
+      fetchLeads();
+    } catch {
+      toast.error("Kuch reminders nahi hate");
+      fetchReminders();
+    }
+  }
+
   function presetReminder(leadId: string, kind: "1h" | "tom" | "3d" | "week") {
     const d = new Date();
     if (kind === "1h") d.setHours(d.getHours() + 1);
@@ -742,7 +770,7 @@ export default function LeadsPage() {
             <div className="mb-3 rounded-md border border-zinc-200 bg-white p-4 lead-open">
               <div className="flex justify-between items-center mb-2">
                 <h3 className="font-semibold text-[13px] text-zinc-800">Pending Follow-ups ({reminders.length})</h3>
-                <button onClick={() => setShowReminders(false)} className="text-xs text-zinc-500 hover:underline">Close</button>
+                <div className="flex items-center gap-3">{overdueCount > 0 && <button onClick={clearAllOverdue} className="text-xs font-medium text-red-600 hover:underline">Clear all overdue ({overdueCount})</button>}<button onClick={() => setShowReminders(false)} className="text-xs text-zinc-500 hover:underline">Close</button></div>
               </div>
               {reminders.length === 0 ? (
                 <p className="text-[13px] text-zinc-400 py-2">No follow-ups scheduled. Set one from any lead's detail view.</p>
@@ -766,6 +794,7 @@ export default function LeadsPage() {
                           {r.phone && (
                             <a href={`tel:${r.phone}`} onClick={(e) => e.stopPropagation()} className="text-white bg-zinc-700 hover:bg-zinc-600 p-1.5 rounded transition"><Icon d={ic.phone} size={11} /></a>
                           )}
+                          <button onClick={(e) => { e.stopPropagation(); clearReminder(r.id); }} title="Remove reminder" aria-label="Remove reminder" className="text-zinc-400 hover:text-red-600 hover:bg-white p-1.5 rounded transition"><Icon d={ic.x} size={12} /></button>
                         </div>
                       </div>
                     );
