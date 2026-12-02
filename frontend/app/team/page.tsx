@@ -53,17 +53,26 @@ export default function TeamPage() {
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<{ name: string; email: string; pass: string } | null>(null);
 
+  // Per-login cache so the page can paint instantly while fresh data loads
+  const cacheKey = () => "teamCache:" + (localStorage.getItem("token") || "").slice(-16);
+
   function loadTenant() {
     return api.get("/tenant/me").then((r) => {
-      setBrand({
+      const b = {
         name: r.data.brand_name || r.data.name || "",
         logo: r.data.logo_url || "",
         color: r.data.accent_color || "#111827",
-      });
+      };
+      setBrand(b);
+      try { localStorage.setItem("brandCache", JSON.stringify(b)); } catch {}
     }).catch(() => {});
   }
   function loadTeam() {
-    return api.get("/leads/team").then((r) => setMembers(r.data || []));
+    return api.get("/leads/team").then((r) => {
+      const data = r.data || [];
+      setMembers(data);
+      try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch {}
+    });
   }
 
   useEffect(() => {
@@ -73,6 +82,13 @@ export default function TeamPage() {
     if (role === "super_admin") { router.push("/agency"); return; }
     // staff (member) cannot manage team — send them to dashboard
     if (role === "member") { router.push("/dashboard"); return; }
+    // Paint from cache first (if any), then refresh both requests in parallel
+    try {
+      const b = localStorage.getItem("brandCache");
+      if (b) setBrand(JSON.parse(b));
+      const c = sessionStorage.getItem(cacheKey());
+      if (c) { setMembers(JSON.parse(c)); setLoading(false); }
+    } catch {}
     loadTenant();
     loadTeam().catch(() => router.push("/dashboard")).finally(() => setLoading(false));
   }, []);
@@ -84,14 +100,14 @@ export default function TeamPage() {
   function closeAdd() { setShowAdd(false); setCreated(null); }
 
   async function addMember() {
-    if (!fName.trim() || !fEmail.trim()) { toast.error("Naam aur email dono zaroori hain"); return; }
-    if (fPass.length < 6) { toast.error("Password kam se kam 6 characters ka ho"); return; }
+    if (!fName.trim() || !fEmail.trim()) { toast.error("Name and email are required"); return; }
+    if (fPass.length < 6) { toast.error("Password must be at least 6 characters"); return; }
     setSaving(true);
     try {
       await api.post("/leads/team", { full_name: fName.trim(), email: fEmail.trim(), password: fPass });
       setCreated({ name: fName.trim(), email: fEmail.trim().toLowerCase(), pass: fPass });
       setFName(""); setFEmail(""); setFPass("");
-      toast.success("Team member add ho gaya");
+      toast.success("Team member added");
       loadTeam();
     } catch (e: any) {
       toast.error(e?.response?.data?.detail || "Add failed");
@@ -99,12 +115,15 @@ export default function TeamPage() {
   }
 
   async function removeMember(id: string, name: string | null) {
-    if (!confirm(`${name || "Is member"} ko team se hata dein? Iska login band ho jayega.`)) return;
+    if (!confirm(`Remove ${name || "this member"} from the team? Their login will be disabled.`)) return;
+    const previous = members;
+    setMembers((list) => list.filter((m) => m.id !== id)); // instant UI, rolled back on failure
     try {
       await api.delete(`/leads/team/${id}`);
       toast.success("Member removed");
-      loadTeam();
+      loadTeam().catch(() => {});
     } catch (e: any) {
+      setMembers(previous);
       toast.error(e?.response?.data?.detail || "Remove failed");
     }
   }
@@ -112,13 +131,12 @@ export default function TeamPage() {
   const copy = (t: string, l: string) => { navigator.clipboard.writeText(t); toast.success(l + " copied"); };
   const logout = () => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); };
 
-  if (loading)
-    return <div className="flex items-center justify-center min-h-screen text-zinc-400 text-sm bg-[#f6f6f7]">Loading…</div>;
 
   const admins = members.filter((m) => m.role === "tenant_admin");
   const staff = members.filter((m) => m.role === "member");
   const loginUrl = (typeof window !== "undefined" ? window.location.origin : "") + "/login";
 
+  const showSkeleton = loading && members.length === 0;
   const stats = [
     { label: "Total members", value: members.length, icon: ic.team },
     { label: "Admins", value: admins.length, icon: ic.shield },
@@ -174,7 +192,7 @@ export default function TeamPage() {
             <div key={s.label} className="bg-white border border-zinc-200/70 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] flex items-center gap-3">
               <span className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><Icon d={s.icon} size={18} /></span>
               <div>
-                <p className="text-[22px] leading-none font-semibold tabular-nums text-zinc-900">{s.value}</p>
+                {showSkeleton ? <div className="h-[22px] w-8 rounded bg-zinc-200 animate-pulse" /> : <p className="text-[22px] leading-none font-semibold tabular-nums text-zinc-900">{s.value}</p>}
                 <p className="text-[11px] uppercase tracking-wider text-zinc-500 mt-1.5">{s.label}</p>
               </div>
             </div>
@@ -186,22 +204,32 @@ export default function TeamPage() {
           <div className="px-5 py-3.5 border-b border-zinc-100 flex items-center justify-between">
             <div>
               <h2 className="text-[14px] font-semibold text-zinc-900">Members</h2>
-              <p className="text-[12px] text-zinc-500">Jo log is CRM mein login kar sakte hain</p>
+              <p className="text-[12px] text-zinc-500">People who can sign in to this CRM</p>
             </div>
           </div>
           <div>
+            {showSkeleton && [0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-4 px-5 py-3.5 border-t border-zinc-100 first:border-t-0">
+                <div className="h-10 w-10 rounded-full bg-zinc-200 animate-pulse" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-40 rounded bg-zinc-200 animate-pulse" />
+                  <div className="h-3 w-56 rounded bg-zinc-100 animate-pulse" />
+                </div>
+                <div className="h-6 w-16 rounded-full bg-zinc-100 animate-pulse" />
+              </div>
+            ))}
             {admins.map((m) => renderMember(m))}
             {staff.map((m) => renderMember(m))}
           </div>
 
-          {staff.length === 0 && (
+          {!loading && staff.length === 0 && (
             <div className="m-4 rounded-xl border border-dashed border-zinc-300 bg-zinc-50/60 px-6 py-8 text-center">
               <div className="mx-auto h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
                 <Icon d={ic.userPlus} size={22} />
               </div>
-              <p className="text-[14px] font-medium text-zinc-900">Abhi koi staff nahi</p>
+              <p className="text-[14px] font-medium text-zinc-900">No staff members yet</p>
               <p className="text-[12.5px] text-zinc-500 mt-1 max-w-sm mx-auto">
-                Apni team ke logon ko add karo — wo apne login se saari leads dekh aur manage kar sakenge.
+                Add your team members so they can view and manage all leads from their own login.
               </p>
               <button onClick={openAdd}
                 className="mt-4 inline-flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-white text-[13px] font-semibold px-4 py-2 rounded-lg shadow-sm transition">
@@ -214,9 +242,9 @@ export default function TeamPage() {
         {/* Permissions */}
         <div className="grid md:grid-cols-2 gap-3">
           <div className="bg-white border border-zinc-200/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(16,16,16,0.04)]">
-            <h3 className="text-[13px] font-semibold text-zinc-900 mb-3">Staff kya kar sakte hain</h3>
+            <h3 className="text-[13px] font-semibold text-zinc-900 mb-3">What staff can do</h3>
             <ul className="space-y-2 text-[13px] text-zinc-600">
-              {["Saari leads dekhna", "Call, WhatsApp aur email", "Notes aur follow-up reminders", "Lead status badalna"].map((t) => (
+              {["View all leads", "Call, WhatsApp and email leads", "Add notes and follow-up reminders", "Update lead status"].map((t) => (
                 <li key={t} className="flex items-center gap-2.5">
                   <span className="h-5 w-5 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><Icon d={ic.check} size={12} /></span>{t}
                 </li>
@@ -224,9 +252,9 @@ export default function TeamPage() {
             </ul>
           </div>
           <div className="bg-white border border-zinc-200/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(16,16,16,0.04)]">
-            <h3 className="text-[13px] font-semibold text-zinc-900 mb-3">Sirf Admin (aap) kar sakte hain</h3>
+            <h3 className="text-[13px] font-semibold text-zinc-900 mb-3">Admin only</h3>
             <ul className="space-y-2 text-[13px] text-zinc-600">
-              {["Lead delete karna", "CSV export", "Manage ROAS (spend & revenue)", "Team aur integration settings"].map((t) => (
+              {["Delete leads", "Export leads to CSV", "Manage ROAS (ad spend and revenue)", "Team and integration settings"].map((t) => (
                 <li key={t} className="flex items-center gap-2.5">
                   <span className="h-5 w-5 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0"><Icon d={ic.shield} size={11} /></span>{t}
                 </li>
@@ -246,7 +274,7 @@ export default function TeamPage() {
                   <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><Icon d={ic.userPlus} size={18} /></div>
                   <div className="flex-1">
                     <h2 className="text-[17px] font-semibold text-zinc-900 leading-tight">Add team member</h2>
-                    <p className="text-[12.5px] text-zinc-500 mt-0.5">Staff ka login banao. Ye details unhe de dena — wo isse login karenge.</p>
+                    <p className="text-[12.5px] text-zinc-500 mt-0.5">Create a login for a staff member. Share these details with them so they can sign in.</p>
                   </div>
                   <button onClick={closeAdd} aria-label="Close" className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 transition"><Icon d={ic.x} size={16} /></button>
                 </div>
@@ -284,7 +312,7 @@ export default function TeamPage() {
                 <div className="px-6 pt-7 pb-3 text-center">
                   <div className="mx-auto h-12 w-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3"><Icon d={ic.check} size={24} /></div>
                   <h2 className="text-[17px] font-semibold text-zinc-900">Member added!</h2>
-                  <p className="text-[12.5px] text-zinc-500 mt-1">Ye details {created.name} ko de do — inse wo login karenge.</p>
+                  <p className="text-[12.5px] text-zinc-500 mt-1">Share these details with {created.name} so they can sign in.</p>
                 </div>
                 <div className="px-6 space-y-2">
                   {[

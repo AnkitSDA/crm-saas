@@ -16,12 +16,6 @@ interface Reminder {
   follow_up_at: string | null; status: string; overdue: boolean;
 }
 
-// Page badalne par purana data turant dikhao, background mein refresh karo
-const dashCache: {
-  leads?: Lead[]; spends?: Spend[];
-  brand?: { name: string; logo: string; color: string };
-} = {};
-
 function parseNotes(notes: string | null): Record<string, string> {
   const result: Record<string, string> = {};
   if (!notes) return result;
@@ -122,7 +116,7 @@ function smoothPath(pts: { x: number; y: number }[]) {
   return d;
 }
 
-/* ---------- Date range picker ---------- */
+/* ---------- Follow-up reminder popup (shows once per session on login) ---------- */
 function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: RangeSel) => void }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(() => new Date(range.start.getFullYear(), range.start.getMonth(), 1));
@@ -209,39 +203,27 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
   );
 }
 
-/* ---------- Page ---------- */
+/* ---------- App shell: dark sidebar (desktop) + top bar ---------- */
 export default function DashboardPage() {
   const router = useRouter();
-  const [leads, setLeads] = useState<Lead[]>(dashCache.leads || []);
-  const [spends, setSpends] = useState<Spend[]>(dashCache.spends || []);
-  const [loading, setLoading] = useState(!dashCache.leads);
-  const [ready, setReady] = useState(!!dashCache.leads);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [spends, setSpends] = useState<Spend[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
   const [sourceFilter, setSourceFilter] = useState("");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [hoverSrc, setHoverSrc] = useState<string | null>(null);
   const [roasOpen, setRoasOpen] = useState(false);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [showReminderPopup, setShowReminderPopup] = useState(false);
-  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>(dashCache.brand || { name: "", logo: "", color: "#111827" });
+  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
   const [range, setRange] = useState<RangeSel>(() => {
     const n = new Date();
     return { start: new Date(n.getFullYear(), n.getMonth(), 1), end: new Date(n.getFullYear(), n.getMonth() + 1, 1), label: "This Month" };
   });
 
-  function loadLeads() {
-    return api.get("/leads/?limit=500").then((r) => {
-      const items = r.data.items || [];
-      dashCache.leads = items;
-      setLeads(items);
-    });
-  }
-  function loadSpends() {
-    return api.get("/leads/spends").then((r) => {
-      const d = r.data || [];
-      dashCache.spends = d;
-      setSpends(d);
-    }).catch(() => {});
-  }
+  function loadLeads() { return api.get("/leads/?limit=500").then((r) => setLeads(r.data.items || [])); }
+  function loadSpends() { return api.get("/leads/spends").then((r) => setSpends(r.data || [])).catch(() => {}); }
   function loadTenant() {
     return api.get("/tenant/me").then((r) => {
       const b = {
@@ -249,8 +231,8 @@ export default function DashboardPage() {
         logo: r.data.logo_url || "",
         color: r.data.accent_color || "#111827",
       };
-      dashCache.brand = b;
       setBrand(b);
+      try { localStorage.setItem("brandCache", JSON.stringify(b)); } catch {}
     }).catch(() => {});
   }
   function loadReminders() {
@@ -269,28 +251,29 @@ export default function DashboardPage() {
     const token = localStorage.getItem("token");
     if (!token) { router.push("/login"); return; }
     if (localStorage.getItem("role") === "super_admin") { router.push("/agency"); return; }
+    try { const cached = localStorage.getItem("brandCache"); if (cached) setBrand(JSON.parse(cached)); } catch {}
     loadTenant();
     loadReminders();
     Promise.all([loadLeads(), loadSpends()]).catch(() => router.push("/login")).finally(() => { setLoading(false); setTimeout(() => setReady(true), 60); });
   }, []);
 
-  // Pehli baar load: sidebar rehta hai, content mein skeleton dikhta hai
   if (loading) {
+    // Show the app shell right away with placeholders instead of a blank screen
     return (
-      <AppShell brand={brand} active="/dashboard" router={router}
-        onLogout={() => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); }}
-        isAdmin={typeof window !== "undefined" && localStorage.getItem("role") !== "member"}>
-        <div className="bg-white/90 border-b border-zinc-200/70 px-4 sm:px-6 py-3">
-          <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900">Dashboard</h1>
+      <AppShell brand={brand} active="/dashboard" isAdmin={typeof window !== "undefined" && localStorage.getItem("role") !== "member"}
+        onLogout={() => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); }}>
+        <div className="bg-white/90 border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex items-center gap-3">
+          <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 mr-2">Dashboard</h1>
+          <div className="h-8 w-36 rounded-lg bg-zinc-100 animate-pulse" />
         </div>
-        <div className="px-4 sm:px-6 py-5 max-w-[1600px] w-full mx-auto animate-pulse">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
-            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-[92px] rounded-xl bg-zinc-200/60" />)}
+        <div className="px-4 sm:px-6 py-5 max-w-[1600px] w-full mx-auto space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-[112px] rounded-xl bg-white border border-zinc-200/70 animate-pulse" />)}
           </div>
-          <div className="h-40 rounded-xl bg-zinc-200/60 mb-4" />
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <div className="lg:col-span-2 h-72 rounded-xl bg-zinc-200/60" />
-            <div className="h-72 rounded-xl bg-zinc-200/60" />
+          <div className="h-48 rounded-xl bg-white border border-zinc-200/70 animate-pulse" />
+          <div className="grid lg:grid-cols-3 gap-4">
+            <div className="lg:col-span-2 h-72 rounded-xl bg-white border border-zinc-200/70 animate-pulse" />
+            <div className="h-72 rounded-xl bg-white border border-zinc-200/70 animate-pulse" />
           </div>
         </div>
       </AppShell>
@@ -422,17 +405,6 @@ export default function DashboardPage() {
       <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 lg:top-0 z-20">
         <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 mr-2">Dashboard</h1>
         <DateRangePicker range={range} onChange={(r) => setRange(r)} />
-        <div className="h-5 w-px bg-zinc-200 hidden sm:block" />
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button onClick={() => setSourceFilter("")} className={`px-2.5 py-1 rounded text-[12px] font-medium border transition ${sourceFilter === "" ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-zinc-600 border-zinc-300 hover:border-zinc-400"}`}>All</button>
-          {sourceData.map((s) => (
-            <button key={s.source} onClick={() => toggleSource(s.source)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-medium border transition ${sourceFilter === s.source ? "text-white border-transparent" : "bg-white text-zinc-600 border-zinc-300 hover:border-zinc-400"}`}
-              style={sourceFilter === s.source ? { background: s.color } : {}}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: sourceFilter === s.source ? "#fff" : s.color }} />{s.label}
-            </button>
-          ))}
-        </div>
         {isAdmin && (
           <button onClick={() => setRoasOpen(true)} className="ml-auto flex items-center gap-1.5 text-[12px] font-medium border border-zinc-300 rounded px-3 py-1.5 bg-white text-zinc-700 hover:border-zinc-400 transition">
             <Icon d={ic.sliders} size={13} />Manage ROAS
@@ -611,7 +583,7 @@ export default function DashboardPage() {
 
 function KpiCard({ label, icon, accent = "text-zinc-900", delta, children }: { label: string; icon: React.ReactNode; accent?: string; delta?: number | null; children: React.ReactNode }) {
   return (
-    <div className="bg-white border border-zinc-200/70 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] hover:shadow-md hover:-translate-y-0.5 transition duration-200">
+    <div className="bg-white border border-zinc-200/70 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] hover:shadow-md hover:-tranzinc-y-0.5 transition duration-200">
       <div className="flex items-center justify-between mb-3">
         <span className="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">{label}</span>
         <span className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><Icon d={icon} size={15} /></span>
