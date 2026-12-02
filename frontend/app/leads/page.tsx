@@ -448,12 +448,13 @@ export default function LeadsPage() {
 
   async function fetchStatusCounts() {
     try {
-      const base: Record<string, string> = { limit: "1", start: toApiIso(range.start), end: toApiIso(range.end) };
-      if (search) base.search = search;
-      if (sourceFilter) base.source = sourceFilter;
-      const results = await Promise.all(STATUSES.map((st) => api.get("/leads/", { params: { ...base, status: st } })));
+      // Ek hi call mein saare status counts (backend: /leads/stats/status)
+      const params: Record<string, string> = { start: toApiIso(range.start), end: toApiIso(range.end) };
+      if (search) params.search = search;
+      if (sourceFilter) params.source = sourceFilter;
+      const res = await api.get("/leads/stats/status", { params });
       const c: Record<string, number> = {};
-      STATUSES.forEach((st, i) => { c[st] = results[i].data.total || 0; });
+      STATUSES.forEach((st) => { c[st] = Number((res.data || {})[st] || 0); });
       setStatusCounts(c);
     } catch {}
   }
