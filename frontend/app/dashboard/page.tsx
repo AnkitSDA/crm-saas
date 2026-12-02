@@ -10,6 +10,11 @@ interface Lead {
   notes: string | null; utm_campaign: string | null; created_at: string; deal_value?: number | null;
 }
 interface RangeSel { start: Date; end: Date; label: string; }
+
+function toNaiveIso(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
 interface Spend { id: string; month: string; source: string; amount: number; }
 interface Reminder {
   id: string; name: string | null; phone: string | null;
@@ -222,7 +227,13 @@ export default function DashboardPage() {
     return { start: new Date(n.getFullYear(), n.getMonth(), 1), end: new Date(n.getFullYear(), n.getMonth() + 1, 1), label: "This Month" };
   });
 
-  function loadLeads() { return api.get("/leads/?limit=500").then((r) => setLeads(r.data.items || [])); }
+  function loadLeads() {
+    const len = range.end.getTime() - range.start.getTime();
+    const from = new Date(range.start.getTime() - len); // previous period start
+    return api
+      .get("/leads/", { params: { limit: 5000, start: toNaiveIso(from), end: toNaiveIso(range.end) } })
+      .then((r) => setLeads(r.data.items || []));
+  }
   function loadSpends() { return api.get("/leads/spends").then((r) => setSpends(r.data || [])).catch(() => {}); }
   function loadTenant() {
     return api.get("/tenant/me").then((r) => {
@@ -246,6 +257,10 @@ export default function DashboardPage() {
       }
     }).catch(() => {});
   }
+
+  useEffect(() => {
+    if (!loading) loadLeads().catch(() => {});
+  }, [range]);
 
   useEffect(() => {
     const token = localStorage.getItem("token");

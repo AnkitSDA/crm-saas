@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+import json
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
-from sqlalchemy import func, or_, case
+from sqlalchemy import func, or_, case, inspect as sa_inspect
 from passlib.context import CryptContext
 from pydantic import BaseModel
 from typing import Optional
@@ -11,6 +12,16 @@ from deps import get_current_tenant, get_current_user, require_tenant_admin
 import uuid
 
 router = APIRouter(prefix="/leads", tags=["leads"])
+
+# Column names of Lead, read once. Used to build lead lists as plain dicts,
+# which is much faster than FastAPI's generic ORM-object encoder.
+_LEAD_ATTRS = [a.key for a in sa_inspect(Lead).mapper.column_attrs]
+
+
+def _json_default(o):
+    if hasattr(o, "isoformat"):
+        return o.isoformat()
+    return str(o)
 pwd = CryptContext(schemes=["bcrypt"])
 
 
@@ -79,7 +90,9 @@ def get_leads(
         q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
     total = q.count()
     leads = q.order_by(Lead.created_at.desc()).offset(offset).limit(limit).all()
-    return {"total": total, "items": leads}
+    items = [{k: getattr(l, k) for k in _LEAD_ATTRS} for l in leads]
+    return Response(content=json.dumps({"total": total, "items": items}, default=_json_default),
+                    media_type="application/json")
 
 
 @router.post("/")

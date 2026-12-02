@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from database import engine, Base
 from routers import auth, leads, webhooks, tenant, admin, campaigns
 import models
@@ -22,6 +23,8 @@ app.add_middleware(
     allow_headers=["*"],
     allow_credentials=True,
 )
+# Compress JSON responses (lead lists are large); cuts transfer time a lot
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.include_router(auth.router)
 app.include_router(leads.router)
