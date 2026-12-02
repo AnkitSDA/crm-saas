@@ -257,7 +257,7 @@ export default function SettingsPage() {
           <div className="bg-white border border-zinc-200/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] flex items-start gap-3">
             <span className="h-9 w-9 rounded-lg bg-zinc-100 text-zinc-500 flex items-center justify-center shrink-0"><Icon d={ic.shield} size={17} /></span>
             <p className="text-[13px] text-zinc-600 leading-relaxed pt-1.5">
-              Integration keys aur settings sirf account admin dekh sakte hain. Aap saari leads dekh aur manage kar sakte hain — Leads page pe jaayein.
+              Only the account admin can view integration keys and settings. You can view and manage all leads by navigating to the Leads page.
             </p>
           </div>
         )}
