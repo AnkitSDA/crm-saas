@@ -22,6 +22,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     allow_credentials=True,
+    max_age=7200,  # browser preflight (OPTIONS) ko 2 ghante yaad rakhe -> har call par extra 100-450 ms nahi lagega
 )
 # Compress JSON responses (lead lists are large); cuts transfer time a lot
 app.add_middleware(GZipMiddleware, minimum_size=1024)
