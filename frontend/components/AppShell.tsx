@@ -76,7 +76,7 @@ export default function AppShell({
           <div className="mt-3 px-3 py-3 rounded-lg bg-white/[0.04] border border-white/5">
             <p className="text-[10px] uppercase tracking-wider text-zinc-600 mb-1.5">Powered by</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brandbanalo-logo-white.webp" alt="Brandbanalo" className="h-6 w-auto opacity-90" />
+            <img src="/brandbanalo-logo-white.webp" alt="Brandbanalo" className="w-full max-w-[170px] h-auto mix-blend-screen" />
           </div>
         </div>
       </aside>
