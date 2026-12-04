@@ -25,27 +25,6 @@ def _json_default(o):
 pwd = CryptContext(schemes=["bcrypt"])
 
 
-def _parse_dt(s: str) -> datetime:
-    # Browser ka toISOString() "2026-11-30T18:30:00.000Z" bhejta hai. Python 3.10 tak fromisoformat 'Z' nahi samajhta,
-    # isliye Z ko +00:00 banate hain. Naive ISO (bina Z ke) bhi chalta hai.
-    return datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
-
-
-def _apply_range(q, start: Optional[str], end: Optional[str]):
-    # Pehle galat date chupchap ignore ho jati thi (aur poori leads aa jati thi). Ab 400 error milega.
-    if start:
-        try:
-            q = q.filter(Lead.created_at >= _parse_dt(start))
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid 'start' date")
-    if end:
-        try:
-            q = q.filter(Lead.created_at < _parse_dt(end))
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid 'end' date")
-    return q
-
-
 class LeadCreate(BaseModel):
     name:   Optional[str] = None
     phone:  Optional[str] = None
@@ -89,7 +68,7 @@ def get_leads(
     search:    Optional[str]     = Query(None),
     campaign:  Optional[str]     = Query(None),
     days:      Optional[int]     = Query(None, ge=1, le=365),
-    start:     Optional[str]     = Query(None),   # ISO, e.g. 2026-06-01T00:00:00 ya 2026-05-31T18:30:00.000Z
+    start:     Optional[str]     = Query(None),   # naive local ISO, e.g. 2026-06-01T00:00:00
     end:       Optional[str]     = Query(None),   # exclusive upper bound
     limit:     int               = Query(100, ge=1, le=5000),
     offset:    int               = Query(0,  ge=0),
@@ -100,21 +79,18 @@ def get_leads(
     if campaign: q = q.filter(Lead.utm_campaign == campaign)
     if days:     q = q.filter(Lead.created_at >= datetime.utcnow() - timedelta(days=days))
     # Date range filter runs in SQL so older months work no matter how many leads exist
-    q = _apply_range(q, start, end)
+    if start:
+        try:    q = q.filter(Lead.created_at >= datetime.fromisoformat(start))
+        except Exception: pass
+    if end:
+        try:    q = q.filter(Lead.created_at < datetime.fromisoformat(end))
+        except Exception: pass
     if search:
         like = f"%{search}%"
         q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
-
-    # Count aur rows ek hi query mein (window function) -> 1 DB round trip kam
-    rows = (q.add_columns(func.count(Lead.id).over().label("_total"))
-              .order_by(Lead.created_at.desc()).offset(offset).limit(limit).all())
-    if rows:
-        total = rows[0][1]
-    elif offset:
-        total = q.count()      # offset data se aage nikal gaya
-    else:
-        total = 0
-    items = [{k: getattr(r[0], k) for k in _LEAD_ATTRS} for r in rows]
+    total = q.count()
+    leads = q.order_by(Lead.created_at.desc()).offset(offset).limit(limit).all()
+    items = [{k: getattr(l, k) for k in _LEAD_ATTRS} for l in leads]
     return Response(content=json.dumps({"total": total, "items": items}, default=_json_default),
                     media_type="application/json")
 
@@ -132,36 +108,20 @@ def source_breakdown(
     tenant_id: str           = Depends(get_current_tenant),
     db:        Session       = Depends(get_db),
     days:      Optional[int] = Query(None, ge=1, le=3650),
-    start:     Optional[str] = Query(None),
+    start:     Optional[str] = Query(None),   # naive local ISO
     end:       Optional[str] = Query(None),   # exclusive upper bound
 ):
     q = db.query(Lead.source, func.count(Lead.id)).filter(Lead.tenant_id == tenant_id)
     if days:
         q = q.filter(Lead.created_at >= datetime.utcnow() - timedelta(days=days))
-    q = _apply_range(q, start, end)
+    if start:
+        try:    q = q.filter(Lead.created_at >= datetime.fromisoformat(start))
+        except Exception: pass
+    if end:
+        try:    q = q.filter(Lead.created_at < datetime.fromisoformat(end))
+        except Exception: pass
     rows = q.group_by(Lead.source).order_by(func.count(Lead.id).desc()).all()
     return [{"source": s or "unknown", "count": c} for s, c in rows]
-
-
-# Leads page ke status tiles ke liye: ek hi query mein saare status counts (pehle 5 alag calls thi)
-@router.get("/stats/status")
-def status_breakdown(
-    tenant_id: str           = Depends(get_current_tenant),
-    db:        Session       = Depends(get_db),
-    source:    Optional[str] = Query(None),
-    search:    Optional[str] = Query(None),
-    start:     Optional[str] = Query(None),
-    end:       Optional[str] = Query(None),
-):
-    q = db.query(Lead.status, func.count(Lead.id)).filter(Lead.tenant_id == tenant_id)
-    if source:
-        q = q.filter(Lead.source == source)
-    if search:
-        like = f"%{search}%"
-        q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
-    q = _apply_range(q, start, end)
-    rows = q.group_by(Lead.status).all()
-    return {(s or "new"): c for s, c in rows}
 
 
 @router.get("/stats/campaigns")
@@ -180,6 +140,26 @@ def daily_counts(tenant_id: str = Depends(get_current_tenant), db: Session = Dep
     rows = (db.query(func.date(Lead.created_at).label("d"), func.count(Lead.id))
             .filter(Lead.tenant_id == tenant_id, Lead.created_at >= cutoff).group_by("d").order_by("d").all())
     return [{"date": str(d), "count": c} for d, c in rows]
+
+
+class DeleteAllRequest(BaseModel):
+    confirm: str
+    include_spends: bool = False
+
+
+@router.post("/delete-all")
+def delete_all_leads(data: DeleteAllRequest, admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    """Permanently delete every lead (and its notes) of the logged-in client.
+    Admin only, scoped to the caller's own tenant, and requires the word DELETE as confirmation."""
+    if data.confirm != "DELETE":
+        raise HTTPException(status_code=400, detail="Type DELETE to confirm")
+    activities = db.query(LeadActivity).filter(LeadActivity.tenant_id == tenant_id).delete(synchronize_session=False)
+    leads = db.query(Lead).filter(Lead.tenant_id == tenant_id).delete(synchronize_session=False)
+    spends = 0
+    if data.include_spends:
+        spends = db.query(AdSpend).filter(AdSpend.tenant_id == tenant_id).delete(synchronize_session=False)
+    db.commit()
+    return {"deleted_leads": leads, "deleted_activities": activities, "deleted_spends": spends}
 
 
 @router.post("/cleanup/duplicates")

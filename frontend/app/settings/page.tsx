@@ -44,6 +44,10 @@ export default function SettingsPage() {
   const [revealKey, setRevealKey] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [cleaningDuplicates, setCleaningDuplicates] = useState(false);
+  const [showWipe, setShowWipe] = useState(false);
+  const [wipeText, setWipeText] = useState("");
+  const [wipeSpends, setWipeSpends] = useState(false);
+  const [wiping, setWiping] = useState(false);
   const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
 
   const isAdmin = (typeof window !== "undefined" && localStorage.getItem("role") !== "member");
@@ -119,6 +123,29 @@ export default function SettingsPage() {
       toast.error("Cleanup failed. Try again.");
     } finally {
       setCleaningDuplicates(false);
+    }
+  }
+
+  async function wipeAllLeads() {
+    setWiping(true);
+    try {
+      const r = await api.post("/leads/delete-all", { confirm: wipeText, include_spends: wipeSpends });
+      const { deleted_leads, deleted_spends } = r.data;
+      toast.success(
+        `Deleted ${deleted_leads} lead${deleted_leads !== 1 ? "s" : ""}` +
+        (wipeSpends ? ` and ${deleted_spends} ad spend entr${deleted_spends !== 1 ? "ies" : "y"}` : "") + "."
+      );
+      // Clear saved dashboard copies so old numbers do not flash on the next visit
+      try {
+        Object.keys(sessionStorage)
+          .filter((k) => k.startsWith("dashLeads:") || k.startsWith("dashSpends:"))
+          .forEach((k) => sessionStorage.removeItem(k));
+      } catch {}
+      setShowWipe(false); setWipeText(""); setWipeSpends(false);
+    } catch (e: any) {
+      toast.error(e?.response?.data?.detail || "Could not delete leads. Please try again.");
+    } finally {
+      setWiping(false);
     }
   }
 
@@ -287,6 +314,20 @@ export default function SettingsPage() {
                 <Icon d={ic.refresh} size={14} />{regenerating ? "Regenerating…" : "Regenerate Key"}
               </button>
             </div>
+            <div className="mt-5 pt-5 border-t border-red-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-[13px] font-medium text-zinc-900">Delete all leads</p>
+                <p className="text-[12px] text-zinc-500 mt-0.5 max-w-md">
+                  Permanently removes every lead with its notes and activity, so you can start with a clean dashboard. This cannot be undone.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowWipe(true)}
+                className="shrink-0 inline-flex items-center gap-1.5 text-[13px] font-semibold bg-red-600 hover:bg-red-700 text-white rounded-lg px-4 py-2.5 transition"
+              >
+                <Icon d={ic.trash} size={14} />Delete all leads
+              </button>
+            </div>
           </SectionCard>
         )}
 
@@ -300,6 +341,49 @@ export default function SettingsPage() {
           </div>
         )}
       </div>
+
+      {showWipe && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={() => !wiping && setShowWipe(false)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-zinc-200">
+            <div className="px-6 pt-6 pb-4 flex items-start gap-3">
+              <span className="h-10 w-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0"><Icon d={ic.alert} size={18} /></span>
+              <div>
+                <h2 className="text-[17px] font-semibold text-zinc-900 leading-tight">Delete all leads?</h2>
+                <p className="text-[13px] text-zinc-600 mt-1 leading-relaxed">
+                  Every lead of <span className="font-medium text-zinc-900">{tenant.name}</span> will be deleted permanently, together with all notes and activity. This cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="px-6 pb-2 space-y-4">
+              <label className="flex items-start gap-2.5 text-[13px] text-zinc-700 cursor-pointer">
+                <input type="checkbox" checked={wipeSpends} onChange={(e) => setWipeSpends(e.target.checked)} className="mt-0.5 h-4 w-4 accent-red-600" />
+                <span>Also delete ad spend and revenue entries (ROAS data)</span>
+              </label>
+              <div>
+                <label className="text-[12px] font-medium text-zinc-700 block mb-1.5">
+                  Type <span className="font-mono font-semibold text-red-600">DELETE</span> to confirm
+                </label>
+                <input
+                  value={wipeText}
+                  onChange={(e) => setWipeText(e.target.value)}
+                  autoComplete="off"
+                  placeholder="DELETE"
+                  className="w-full border border-zinc-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 transition"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 px-6 py-5">
+              <button onClick={() => { setShowWipe(false); setWipeText(""); setWipeSpends(false); }} disabled={wiping}
+                className="flex-1 border border-zinc-300 rounded-lg py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 transition">Cancel</button>
+              <button onClick={wipeAllLeads} disabled={wipeText !== "DELETE" || wiping}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white rounded-lg py-2.5 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition">
+                {wiping ? "Deleting…" : "Delete all leads"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }
