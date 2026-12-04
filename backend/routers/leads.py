@@ -25,6 +25,27 @@ def _json_default(o):
 pwd = CryptContext(schemes=["bcrypt"])
 
 
+def _parse_dt(s: str) -> datetime:
+    # Frontend ab UTC ISO bhejta hai ("2026-11-30T18:30:00.000Z"). Python 3.10 tak fromisoformat 'Z' nahi samajhta,
+    # isliye Z ko +00:00 banate hain. Bina Z wali naive ISO bhi chalti hai.
+    return datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
+
+
+def _apply_range(q, start: Optional[str], end: Optional[str]):
+    # Pehle galat date chupchap ignore ho jati thi (aur poori leads aa jati thi). Ab 400 milega.
+    if start:
+        try:
+            q = q.filter(Lead.created_at >= _parse_dt(start))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid 'start' date")
+    if end:
+        try:
+            q = q.filter(Lead.created_at < _parse_dt(end))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid 'end' date")
+    return q
+
+
 class LeadCreate(BaseModel):
     name:   Optional[str] = None
     phone:  Optional[str] = None
@@ -79,12 +100,7 @@ def get_leads(
     if campaign: q = q.filter(Lead.utm_campaign == campaign)
     if days:     q = q.filter(Lead.created_at >= datetime.utcnow() - timedelta(days=days))
     # Date range filter runs in SQL so older months work no matter how many leads exist
-    if start:
-        try:    q = q.filter(Lead.created_at >= datetime.fromisoformat(start))
-        except Exception: pass
-    if end:
-        try:    q = q.filter(Lead.created_at < datetime.fromisoformat(end))
-        except Exception: pass
+    q = _apply_range(q, start, end)
     if search:
         like = f"%{search}%"
         q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
@@ -114,14 +130,32 @@ def source_breakdown(
     q = db.query(Lead.source, func.count(Lead.id)).filter(Lead.tenant_id == tenant_id)
     if days:
         q = q.filter(Lead.created_at >= datetime.utcnow() - timedelta(days=days))
-    if start:
-        try:    q = q.filter(Lead.created_at >= datetime.fromisoformat(start))
-        except Exception: pass
-    if end:
-        try:    q = q.filter(Lead.created_at < datetime.fromisoformat(end))
-        except Exception: pass
+    q = _apply_range(q, start, end)
     rows = q.group_by(Lead.source).order_by(func.count(Lead.id).desc()).all()
     return [{"source": s or "unknown", "count": c} for s, c in rows]
+
+
+# Leads page ke status cards ke liye: saare status counts ek hi query mein (/leads/ jaisi hi filtering)
+@router.get("/stats/status")
+def status_breakdown(
+    tenant_id: str           = Depends(get_current_tenant),
+    db:        Session       = Depends(get_db),
+    source:    Optional[str] = Query(None),
+    search:    Optional[str] = Query(None),
+    start:     Optional[str] = Query(None),
+    end:       Optional[str] = Query(None),   # exclusive upper bound
+):
+    q = db.query(Lead.status, func.count(Lead.id)).filter(Lead.tenant_id == tenant_id)
+    if source:
+        q = q.filter(Lead.source == source)
+    if search:
+        like = f"%{search}%"
+        q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
+    q = _apply_range(q, start, end)
+    counts = {"new": 0, "contacted": 0, "qualified": 0, "won": 0, "lost": 0}
+    for st, c in q.group_by(Lead.status).all():
+        counts[st or "new"] = counts.get(st or "new", 0) + int(c)
+    return counts
 
 
 @router.get("/stats/campaigns")
