@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // Wake the backend and database connection while the user types, and preload the dashboard code
+  useEffect(() => {
+    api.get("/health/db").catch(() => {});
+    router.prefetch("/dashboard");
+  }, []);
 
   async function handleLogin(e?: React.FormEvent) {
     e?.preventDefault();

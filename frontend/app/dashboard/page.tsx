@@ -232,9 +232,22 @@ export default function DashboardPage() {
     const from = new Date(range.start.getTime() - len); // previous period start
     return api
       .get("/leads/", { params: { limit: 5000, start: toNaiveIso(from), end: toNaiveIso(range.end) } })
-      .then((r) => setLeads(r.data.items || []));
+      .then((r) => {
+        const items = r.data.items || [];
+        setLeads(items);
+        try { sessionStorage.setItem(leadsKey(), JSON.stringify(items)); } catch {}
+      });
   }
-  function loadSpends() { return api.get("/leads/spends").then((r) => setSpends(r.data || [])).catch(() => {}); }
+  const tokenTail = () => (localStorage.getItem("token") || "").slice(-16);
+  const leadsKey = () => `dashLeads:${tokenTail()}:${range.label}`;
+  const spendsKey = () => `dashSpends:${tokenTail()}`;
+  function loadSpends() {
+    return api.get("/leads/spends").then((r) => {
+      const data = r.data || [];
+      setSpends(data);
+      try { sessionStorage.setItem(spendsKey(), JSON.stringify(data)); } catch {}
+    }).catch(() => {});
+  }
   function loadTenant() {
     return api.get("/tenant/me").then((r) => {
       const b = {
@@ -266,7 +279,18 @@ export default function DashboardPage() {
     const token = localStorage.getItem("token");
     if (!token) { router.push("/login"); return; }
     if (localStorage.getItem("role") === "super_admin") { router.push("/agency"); return; }
-    try { const cached = localStorage.getItem("brandCache"); if (cached) setBrand(JSON.parse(cached)); } catch {}
+    try {
+      const cached = localStorage.getItem("brandCache");
+      if (cached) setBrand(JSON.parse(cached));
+      // Show the last loaded numbers immediately, then refresh in the background
+      const lc = sessionStorage.getItem(leadsKey());
+      if (lc) {
+        setLeads(JSON.parse(lc));
+        const sc = sessionStorage.getItem(spendsKey());
+        if (sc) setSpends(JSON.parse(sc));
+        setLoading(false);
+      }
+    } catch {}
     loadTenant();
     loadReminders();
     Promise.all([loadLeads(), loadSpends()]).catch(() => router.push("/login")).finally(() => { setLoading(false); setTimeout(() => setReady(true), 60); });

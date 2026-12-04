@@ -238,7 +238,7 @@ export default function SettingsPage() {
               <div>
                 <p className="text-[13px] font-medium text-zinc-900">Regenerate API key</p>
                 <p className="text-[12px] text-zinc-500 mt-0.5 max-w-md">
-                  Use this only if your key has leaked. The old key stops working immediately — WordPress mein nayi key daalni padegi.
+                  Use this only if your key has leaked. The old key stops working immediately — You'll need to update the key in WordPress.
                 </p>
               </div>
               <button

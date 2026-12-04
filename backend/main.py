@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+import time
+from fastapi import FastAPI, Request
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from database import engine, Base
@@ -22,10 +24,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     allow_credentials=True,
-    max_age=7200,  # browser preflight (OPTIONS) ko 2 ghante yaad rakhe -> har call par extra 100-450 ms nahi lagega
 )
 # Compress JSON responses (lead lists are large); cuts transfer time a lot
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+@app.middleware("http")
+async def server_timing(request: Request, call_next):
+    # Adds total server time to every response (DevTools > Network > Timing > Server Timing)
+    start = time.perf_counter()
+    response = await call_next(request)
+    app_ms = f"app;dur={(time.perf_counter() - start) * 1000:.0f}"
+    existing = response.headers.get("Server-Timing")
+    response.headers["Server-Timing"] = f"{existing}, {app_ms}" if existing else app_ms
+    return response
 
 app.include_router(auth.router)
 app.include_router(leads.router)
@@ -41,3 +53,10 @@ def root():
 @app.get("/health")
 def health():
     return {"healthy": True}
+
+@app.get("/health/db")
+def health_db():
+    # Wakes the server AND opens a database connection. Use for keep-alive pings and login warm-up.
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return {"healthy": True, "db": True}
