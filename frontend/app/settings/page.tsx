@@ -50,21 +50,41 @@ export default function SettingsPage() {
   const webhookUrl =
     (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000") + "/webhooks/form";
 
+  // Cache key is tied to the current login. The API key is never cached.
+  const cacheKey = () => "settingsCache:" + (localStorage.getItem("token") || "").slice(-16);
+
   useEffect(() => {
     const token = localStorage.getItem("token");
     if (!token) { router.push("/login"); return; }
     if (localStorage.getItem("role") === "super_admin") { router.push("/agency"); return; }
+    // Paint from the last visit first, then refresh in the background
+    try {
+      const b = localStorage.getItem("brandCache");
+      if (b) setBrand(JSON.parse(b));
+      const c = sessionStorage.getItem(cacheKey());
+      if (c) setTenant(JSON.parse(c));
+    } catch {}
     api
       .get("/tenant/me")
       .then((r) => {
         setTenant(r.data);
-        setBrand({
+        const b = {
           name: r.data.brand_name || r.data.name || "",
           logo: r.data.logo_url || "",
           color: r.data.accent_color || "#111827",
-        });
+        };
+        setBrand(b);
+        try {
+          localStorage.setItem("brandCache", JSON.stringify(b));
+          const safe = { ...r.data };
+          delete safe.api_key;
+          sessionStorage.setItem(cacheKey(), JSON.stringify(safe));
+        } catch {}
       })
-      .catch(() => router.push("/login"))
+      .catch((e) => {
+        if (e?.response?.status === 401) router.push("/login");
+        else toast.error("Could not load settings. Please refresh the page.");
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -109,9 +129,26 @@ export default function SettingsPage() {
 
   const logout = () => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); };
 
-  if (loading)
-    return <div className="flex items-center justify-center min-h-screen text-zinc-400 text-sm bg-[#f6f6f7]">Loading…</div>;
-  if (!tenant) return null;
+  if (!tenant) {
+    return (
+      <AppShell brand={brand} active="/settings" onLogout={logout} isAdmin={isAdmin}>
+        <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 sticky top-0 z-20">
+          <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900">Settings</h1>
+        </div>
+        <div className="px-4 sm:px-6 py-6 max-w-[860px] w-full mx-auto flex-1 space-y-5">
+          {loading ? (
+            <>
+              <div className="h-44 rounded-xl bg-white border border-zinc-200/70 animate-pulse" />
+              <div className="h-56 rounded-xl bg-white border border-zinc-200/70 animate-pulse" />
+              <div className="h-40 rounded-xl bg-white border border-zinc-200/70 animate-pulse" />
+            </>
+          ) : (
+            <p className="text-sm text-zinc-500">Settings could not be loaded. Please refresh the page.</p>
+          )}
+        </div>
+      </AppShell>
+    );
+  }
 
   const isActivePlan = (tenant.plan || "").toLowerCase() === "active";
   const steps = [
@@ -132,7 +169,7 @@ export default function SettingsPage() {
 
       <div className="px-4 sm:px-6 py-6 max-w-[860px] w-full mx-auto flex-1 space-y-5">
         {/* Business */}
-        <SectionCard icon={ic.building} title="Business" desc="Aapke workspace ki details">
+        <SectionCard icon={ic.building} title="Business" desc="Your workspace details">
           <div className="flex items-center gap-4 mb-5">
             {brand.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -163,8 +200,9 @@ export default function SettingsPage() {
 
         {/* Integration — admin only */}
         {isAdmin && (
-          <SectionCard icon={ic.key} title="Website Integration" desc="Form submissions seedha CRM mein aayengi. Key ko password ki tarah rakhein.">
+          <SectionCard icon={ic.key} title="Website Integration" desc="Website form submissions arrive directly in your CRM. Treat the key like a password.">
             <div className="space-y-4">
+              {!tenant.api_key && loading && <div className="h-[66px] rounded-lg bg-zinc-100 animate-pulse" />}
               {tenant.api_key && (
                 <div>
                   <label className="text-[12px] font-medium text-zinc-700 block mb-1.5">API key</label>
@@ -195,7 +233,7 @@ export default function SettingsPage() {
 
         {/* WordPress setup guide — admin only */}
         {isAdmin && (
-          <SectionCard icon={ic.globe} title="Connect WordPress" desc="5 steps mein website ko CRM se jodein">
+          <SectionCard icon={ic.globe} title="Connect WordPress" desc="Connect your website to the CRM in five steps">
             <ol className="space-y-4">
               {steps.map((st, i) => (
                 <li key={i} className="flex gap-3.5">
@@ -209,7 +247,7 @@ export default function SettingsPage() {
 
         {/* Cleanup — admin only */}
         {isAdmin && (
-          <SectionCard icon={ic.sparkle} title="Lead Cleanup" desc="Same phone number wali duplicate leads hatayein">
+          <SectionCard icon={ic.sparkle} title="Lead Cleanup" desc="Remove duplicate leads that share a phone number">
             <p className="text-[13px] text-zinc-600">
               Find leads with the same phone number and keep only the newest one. Useful when users accidentally submit a form twice.
             </p>
@@ -233,12 +271,12 @@ export default function SettingsPage() {
 
         {/* Danger zone — admin only */}
         {isAdmin && (
-          <SectionCard icon={ic.alert} title="Danger zone" desc="Ye actions turant asar karte hain" tone="danger">
+          <SectionCard icon={ic.alert} title="Danger zone" desc="These actions take effect immediately" tone="danger">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <p className="text-[13px] font-medium text-zinc-900">Regenerate API key</p>
                 <p className="text-[12px] text-zinc-500 mt-0.5 max-w-md">
-                  Use this only if your key has leaked. The old key stops working immediately — You'll need to update the key in WordPress.
+                  Use this only if your key has leaked. The old key stops working immediately, so you will need to update it in WordPress.
                 </p>
               </div>
               <button
@@ -257,7 +295,7 @@ export default function SettingsPage() {
           <div className="bg-white border border-zinc-200/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] flex items-start gap-3">
             <span className="h-9 w-9 rounded-lg bg-zinc-100 text-zinc-500 flex items-center justify-center shrink-0"><Icon d={ic.shield} size={17} /></span>
             <p className="text-[13px] text-zinc-600 leading-relaxed pt-1.5">
-              Only the account admin can view integration keys and settings. You can view and manage all leads by navigating to the Leads page.
+              Integration keys and settings are available to the account admin only. You can view and manage all leads from the Leads page.
             </p>
           </div>
         )}
