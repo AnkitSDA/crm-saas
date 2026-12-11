@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from jose import jwt
@@ -11,7 +12,20 @@ import os, uuid, time
 from urllib.parse import urlparse
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-pwd    = CryptContext(schemes=["bcrypt"])
+
+# bcrypt cost. Default 12 (bilkul abhi jaisa). Login slow lage to Render env mein BCRYPT_ROUNDS=10 karo
+# (~4x tez, 10 ab bhi acceptable). Purane hashes agle successful login par apne aap naye cost par re-hash ho jate hain.
+BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))
+pwd = CryptContext(schemes=["bcrypt"], bcrypt__rounds=BCRYPT_ROUNDS)
+
+
+def _needs_rehash(hashed: str) -> bool:
+    # bcrypt hash format: $2b$12$.... -> beech wala number = rounds
+    try:
+        return int(hashed.split("$")[2]) != BCRYPT_ROUNDS
+    except Exception:
+        return False
+
 
 SECRET = os.getenv("JWT_SECRET")
 if not SECRET:
@@ -56,7 +70,8 @@ def _request_host(request: Request) -> str:
         return ""
 
 
-def _enforce_domain(request: Request, user: User, db: Session) -> None:
+def _enforce_domain(request: Request, user: User, tenant) -> None:
+    # tenant ab login() se pass hota hai (pehle yahan alag query chalti thi)
     host = _request_host(request)
     if not host:
         return
@@ -71,10 +86,10 @@ def _enforce_domain(request: Request, user: User, db: Session) -> None:
     if host in TENANT_DOMAINS:
         if user.role == "super_admin" or not user.tenant_id:
             raise HTTPException(status_code=401, detail="Invalid credentials")
-        tenant = db.query(Tenant).filter(Tenant.id == user.tenant_id).first()
         wanted = TENANT_DOMAINS[host]
         if not tenant or wanted not in (str(tenant.id).lower(), str(tenant.slug).lower()):
             raise HTTPException(status_code=401, detail="Invalid credentials")
+
 
 def make_token(user: User) -> str:
     payload = {
@@ -85,9 +100,15 @@ def make_token(user: User) -> str:
     }
     return jwt.encode(payload, SECRET, algorithm=ALGO)
 
+
 @router.post("/register")
 def register(data: RegisterRequest, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == data.email).first():
+    # Public signup band (default). Naya client sirf agency panel se banta hai. Kholna ho to Render env: ALLOW_SIGNUP=true
+    if os.getenv("ALLOW_SIGNUP", "false").lower() != "true":
+        raise HTTPException(status_code=403, detail="Signup is disabled")
+
+    email = data.email.strip().lower()
+    if db.query(User).filter(func.lower(User.email) == email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
 
     if len(data.password) < 8:
@@ -107,7 +128,7 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
     user = User(
         id=str(uuid.uuid4()),
         tenant_id=tenant.id,
-        email=data.email,
+        email=email,
         password_hash=pwd.hash(data.password),
         full_name=data.business_name,
         role="tenant_admin"
@@ -124,36 +145,51 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
         "api_key": tenant.api_key,  # Show once on registration; user can also find it in Settings
     }
 
+
 @router.post("/login")
 def login(data: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     t0 = time.perf_counter()
-    user = db.query(User).filter(User.email == data.email).first()
-    t1 = time.perf_counter()
-    password_ok = bool(user) and pwd.verify(data.password, user.password_hash)
-    t2 = time.perf_counter()
-    if not password_ok:
-        raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    _enforce_domain(request, user, db)
+    email = data.email.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    t1 = time.perf_counter()
+
+    if not user or not pwd.verify(data.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    t2 = time.perf_counter()
+
+    # Tenant sirf ek baar fetch hota hai (pehle 2 baar query hoti thi)
+    tenant = None
+    if user.role != "super_admin" and user.tenant_id:
+        tenant = db.query(Tenant).filter(Tenant.id == user.tenant_id).first()
+    t3 = time.perf_counter()
+
+    _enforce_domain(request, user, tenant)
 
     # Suspended account check (agency super_admin always allowed)
-    if user.role != "super_admin" and user.tenant_id:
-        tenant = db.get(Tenant, user.tenant_id)  # served from the session cache if already loaded
-        if tenant:
-            mode = getattr(tenant, "access_mode", None) or ("active" if tenant.is_active else "block_all")
-            if mode in ("block_all", "block_login"):
-                raise HTTPException(status_code=403, detail="Account suspended. Please contact your agency.")
+    if tenant:
+        mode = getattr(tenant, "access_mode", None) or ("active" if tenant.is_active else "block_all")
+        if mode in ("block_all", "block_login"):
+            raise HTTPException(status_code=403, detail="Account suspended. Please contact your agency.")
 
-    t3 = time.perf_counter()
-    # Visible in browser DevTools > Network > login > Timing (Server Timing). Helps find what is slow.
-    response.headers["Server-Timing"] = (
-        f"user_query;dur={(t1 - t0) * 1000:.0f}, "
-        f"bcrypt;dur={(t2 - t1) * 1000:.0f}, "
-        f"checks;dur={(t3 - t2) * 1000:.0f}"
+    # BCRYPT_ROUNDS badla ho to purana hash naye cost par update (sirf successful login par)
+    if _needs_rehash(user.password_hash):
+        user.password_hash = pwd.hash(data.password)
+        db.commit()
+
+    # Timing: Chrome F12 > Network > login > Timing tab (Server Timing) ya Render logs mein dikhega
+    timing = (
+        f"db_user;dur={(t1 - t0) * 1000:.0f}, bcrypt;dur={(t2 - t1) * 1000:.0f}, "
+        f"db_tenant;dur={(t3 - t2) * 1000:.0f}, total;dur={(time.perf_counter() - t0) * 1000:.0f}"
     )
-    return {    "token": make_token(user),
-        "role":  user.role
+    response.headers["Server-Timing"] = timing
+    print(f"[login-timing] {timing}", flush=True)
+
+    return {
+        "token": make_token(user),
+        "role":  user.role,
     }
+
 
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):
