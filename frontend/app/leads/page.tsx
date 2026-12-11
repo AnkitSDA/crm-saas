@@ -729,7 +729,7 @@ export default function LeadsPage() {
       <style>{`@keyframes leadOpen{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.lead-open{animation:leadOpen .18s ease-out}@media (prefers-reduced-motion:reduce){.lead-open{animation:none}}`}</style>
 
       {/* min-w-0 = flex parent ke andar content ko phailne se rokta hai (main fix) */}
-      <div className={`min-w-0 w-full max-w-full ${jakarta.className}`}>
+     <div className="min-w-0 w-full max-w-full">
         {/* Top bar */}
         <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 z-20">
           <h1 className="text-[22px] font-extrabold tracking-tight text-zinc-900 mr-2">Leads</h1>
