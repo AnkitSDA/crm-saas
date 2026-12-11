@@ -6,9 +6,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import AppShell from "@/components/AppShell";
-import { Plus_Jakarta_Sans } from "next/font/google";
 
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], display: "swap" });
+
 
 // Page badalne par purana data turant dikhao, background mein fresh data laao (stale-while-revalidate)
 const pageCache: {
