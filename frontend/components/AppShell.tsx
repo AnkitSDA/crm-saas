@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon, ic } from "@/components/icons";
 
@@ -20,6 +20,9 @@ export default function AppShell({
   const router = useRouter();
   const pathname = usePathname();
   const current = active || pathname || "";
+  // If the client logo cannot load, fall back to a letter tile instead of an empty gap
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => { setLogoFailed(false); }, [brand.logo]);
 
   const nav = [
     { label: "Dashboard", path: "/dashboard", icon: ic.dashboard },
@@ -28,10 +31,10 @@ export default function AppShell({
     { label: "Settings", path: "/settings", icon: ic.settings },
   ];
 
-  const logoEl = brand.logo ? (
+  const logoEl = brand.logo && !logoFailed ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={brand.logo} alt="" className="h-9 w-9 rounded-xl object-cover shrink-0 ring-1 ring-white/15 bg-white"
-      onError={(e: any) => { e.target.style.display = "none"; }} />
+      onError={() => setLogoFailed(true)} />
   ) : (
     <div className="h-9 w-9 rounded-xl bg-primary text-white flex items-center justify-center text-sm font-bold shrink-0">
       {(brand.name || "C").charAt(0).toUpperCase()}
