@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import useClientAdmin from "@/lib/useClientAdmin";
 import AppShell from "@/components/AppShell";
 import { Icon, ic } from "@/components/icons";
 
@@ -39,6 +40,7 @@ function SectionCard({ icon, title, desc, children, tone = "default" }: {
 
 export default function SettingsPage() {
   const router = useRouter();
+  const isAdmin = useClientAdmin();
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [loading, setLoading] = useState(true);
   const [revealKey, setRevealKey] = useState(false);
@@ -50,7 +52,6 @@ export default function SettingsPage() {
   const [wiping, setWiping] = useState(false);
   const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
 
-  const isAdmin = (typeof window !== "undefined" && localStorage.getItem("role") !== "member");
   const webhookUrl =
     (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000") + "/webhooks/form";
 
@@ -179,11 +180,11 @@ export default function SettingsPage() {
 
   const isActivePlan = (tenant.plan || "").toLowerCase() === "active";
   const steps = [
-    <>Install <span className="font-medium text-zinc-900">WPCode</span> (or Code Snippets) plugin on WordPress.</>,
-    <>Add the PHP snippet provided by your CRM administrator and replace the placeholder Webhook URL and API key with the values above.</>,
-    <>Add hidden UTM fields to your Elementor or CF7 form (utm_source, utm_medium, utm_campaign, gclid, fbclid, etc.).</>,
-    <>Enqueue the UTM-capture JS so Google Ads / Meta Ads click data flows through.</>,
-    <>Submit a test form — it should appear in <span className="font-medium text-zinc-900">Leads</span> within seconds.</>,
+    <>Ask your agency for a separate CRM form ID for each website form.</>,
+    <>Install the BrandBanalo CRM Forms plugin. Disable any old forwarding snippet for the same form before switching.</>,
+    <>Set the backend URL and client key in wp-config.php. Keep this key private.</>,
+    <>In WordPress Settings → BrandBanalo CRM, pair the Contact Form 7 ID or Elementor form name with its CRM form ID and list the allowed fields.</>,
+    <>Send a test enquiry and confirm its form name, answers and assigned employee on the Leads page.</>,
   ];
 
   const ghostBtn = "text-[13px] font-medium border border-zinc-300 rounded-lg px-3.5 py-2 text-zinc-700 hover:bg-zinc-50 transition inline-flex items-center gap-1.5";
@@ -248,7 +249,7 @@ export default function SettingsPage() {
               )}
 
               <div>
-                <label className="text-[12px] font-medium text-zinc-700 block mb-1.5">Webhook URL</label>
+                <label className="text-[12px] font-medium text-zinc-700 block mb-1.5">Legacy webhook URL for existing sites and Apps Script</label>
                 <div className="flex gap-2">
                   <input readOnly value={webhookUrl} className="flex-1 min-w-0 border border-zinc-300 rounded-lg px-3 py-2.5 text-xs bg-zinc-50 text-zinc-800" />
                   <button onClick={() => copy(webhookUrl, "Webhook URL")} className={ghostBtn}><Icon d={ic.copy} size={14} />Copy</button>
@@ -336,7 +337,7 @@ export default function SettingsPage() {
           <div className="bg-white border border-zinc-200/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(16,16,16,0.04)] flex items-start gap-3">
             <span className="h-9 w-9 rounded-lg bg-zinc-100 text-zinc-500 flex items-center justify-center shrink-0"><Icon d={ic.shield} size={17} /></span>
             <p className="text-[13px] text-zinc-600 leading-relaxed pt-1.5">
-              Integration keys and settings are available to the account admin only. You can view and manage all leads from the Leads page.
+              Integration keys and settings are available to the account admin only. The Leads page shows only enquiries assigned to you.
             </p>
           </div>
         )}

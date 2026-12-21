@@ -12,6 +12,7 @@ interface Member {
   email: string;
   role: string;
   is_active: boolean;
+  owned: number;
   created_at: string | null;
 }
 
@@ -45,6 +46,7 @@ export default function TeamPage() {
   const [loading, setLoading] = useState(true);
   const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
 
+  const [distributing, setDistributing] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [fName, setFName] = useState("");
   const [fEmail, setFEmail] = useState("");
@@ -93,6 +95,17 @@ export default function TeamPage() {
     loadTeam().catch(() => router.push("/dashboard")).finally(() => setLoading(false));
   }, []);
 
+  async function distribute() {
+    if (!confirm("Assign up to 1,000 open, unassigned leads to active staff in turn? Existing owners and closed leads will stay unchanged.")) return;
+    setDistributing(true);
+    try {
+      const result = await api.post("/leads/distribute");
+      toast.success(`Assigned ${result.data.assigned} leads`);
+      await loadTeam();
+    } catch { toast.error("Could not distribute leads. Refresh the team to check."); }
+    finally { setDistributing(false); }
+  }
+
   function openAdd() {
     setCreated(null); setFName(""); setFEmail(""); setFPass(""); setShowPass(false);
     setShowAdd(true);
@@ -115,7 +128,7 @@ export default function TeamPage() {
   }
 
   async function removeMember(id: string, name: string | null) {
-    if (!confirm(`Remove ${name || "this member"} from the team? Their login will be disabled.`)) return;
+    if (!confirm(`Remove ${name || "this member"} from the team? Their leads will become unassigned and remain visible to admins.`)) return;
     const previous = members;
     setMembers((list) => list.filter((m) => m.id !== id)); // instant UI, rolled back on failure
     try {
@@ -153,6 +166,7 @@ export default function TeamPage() {
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-zinc-900 truncate">{m.full_name || "—"}</p>
           <p className="text-[12px] text-zinc-500 truncate">{m.email}</p>
+          {!isAdminRole && <p className="text-xs text-indigo-700">{m.owned} assigned · {m.is_active ? "In rotation" : "Inactive"}</p>}
         </div>
         <div className="hidden md:block text-[12px] text-zinc-400 w-32 text-right">Joined {joined(m.created_at)}</div>
         <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full border ${
@@ -199,6 +213,14 @@ export default function TeamPage() {
           ))}
         </div>
 
+        <section className="flex flex-wrap gap-4 items-center rounded-xl border border-zinc-200 bg-white px-5 py-4">
+          <div className="flex-1 min-w-48">
+            <h2 className="text-sm font-semibold">Automatic lead distribution</h2>
+            <p className="text-xs text-zinc-600 mt-1">New leads go to active staff in turn. Each employee sees only their own leads. Admins see the entire client account.</p>
+            <p className="text-xs text-zinc-500 mt-1">Use this button for older open leads or leads left without an owner. Up to 1,000 at a time.</p>
+          </div>
+          <button disabled={distributing || !staff.some(m => m.is_active)} onClick={distribute} className="text-xs text-white font-medium rounded-lg bg-primary disabled:opacity-40 px-4 py-2">{distributing ? "Assigning…" : "Distribute unassigned leads"}</button>
+        </section>
         {/* Members */}
         <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] overflow-hidden">
           <div className="px-5 py-3.5 border-b border-zinc-100 flex items-center justify-between">
@@ -229,7 +251,7 @@ export default function TeamPage() {
               </div>
               <p className="text-[14px] font-medium text-zinc-900">No staff members yet</p>
               <p className="text-[12.5px] text-zinc-500 mt-1 max-w-sm mx-auto">
-                Add your team members so they can view and manage all leads from their own login.
+                Add employees to share new leads in turn. Each employee sees only their own leads.
               </p>
               <button onClick={openAdd}
                 className="mt-4 inline-flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-white text-[13px] font-semibold px-4 py-2 rounded-lg shadow-sm transition">
@@ -244,7 +266,7 @@ export default function TeamPage() {
           <div className="bg-white border border-zinc-200/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(16,16,16,0.04)]">
             <h3 className="text-[13px] font-semibold text-zinc-900 mb-3">What staff can do</h3>
             <ul className="space-y-2 text-[13px] text-zinc-600">
-              {["View all leads", "Call, WhatsApp and email leads", "Add notes and follow-up reminders", "Update lead status"].map((t) => (
+              {["View only leads assigned to them", "Call, WhatsApp and email leads", "Add notes and follow-up reminders", "Update lead status"].map((t) => (
                 <li key={t} className="flex items-center gap-2.5">
                   <span className="h-5 w-5 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><Icon d={ic.check} size={12} /></span>{t}
                 </li>

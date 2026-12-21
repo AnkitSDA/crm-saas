@@ -5,15 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import useClientAdmin from "@/lib/useClientAdmin";
 import AppShell from "@/components/AppShell";
+import { Plus_Jakarta_Sans } from "next/font/google";
 
-
-
-// Page badalne par purana data turant dikhao, background mein fresh data laao (stale-while-revalidate)
-const pageCache: {
-  leads?: Lead[]; total?: number; reminders?: Reminder[]; sources?: string[];
-  brand?: { name: string; logo: string; color: string };
-} = {};
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], display: "swap" });
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -60,7 +56,12 @@ const GRID =
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
+interface Employee { id: string; full_name: string; email: string; role: string; is_active: boolean }
 interface Lead {
+  assigned_to: string | null;
+  form_label: string | null;
+  intake_id: string | null;
+  answers: Record<string, string> | null;
   id: string;
   name: string | null;
   phone: string | null;
@@ -339,27 +340,34 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
 /* ------------------------------------------------------------------ */
 export default function LeadsPage() {
   const router = useRouter();
-  const [leads, setLeads] = useState<Lead[]>(pageCache.leads || []);
-  const [total, setTotal] = useState(pageCache.total || 0);
+  const isAdmin = useClientAdmin();
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [total, setTotal] = useState(0);
   const [sourceCounts, setSourceCounts] = useState<Record<string, number>>({});
   const [rangeTotal, setRangeTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
-  const [reminders, setReminders] = useState<Reminder[]>(pageCache.reminders || []);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
   const [showReminders, setShowReminders] = useState(false);
-  const [loading, setLoading] = useState(!pageCache.leads);
+  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", email: "", notes: "" });
 
-  const [enabledSources, setEnabledSources] = useState<string[]>(pageCache.sources || ["google_ads", "meta_ads", "website"]);
-  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>(pageCache.brand || { name: "", logo: "", color: "#111827" });
+  const [enabledSources, setEnabledSources] = useState<string[]>(["google_ads", "meta_ads", "website"]);
+  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
 
   const [activities, setActivities] = useState<Activity[]>([]);
   const [newNote, setNewNote] = useState("");
   const [followUpInput, setFollowUpInput] = useState("");
   const [savingNote, setSavingNote] = useState(false);
 
+  const [staff, setStaff] = useState<Employee[]>([]);
+  const [forms, setForms] = useState<{id: string; label: string}[]>([]);
+  const [intake, setIntake] = useState("");
+  const [owner, setOwner] = useState("");
+  const [firstColumn, setFirstColumn] = useState("");
+  const [secondColumn, setSecondColumn] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
@@ -370,21 +378,25 @@ export default function LeadsPage() {
     if (!token) { router.push("/login"); return; }
     if (localStorage.getItem("role") === "super_admin") { router.push("/agency"); return; }
     fetchTenant();
-    fetchLeads();
+    fetchForms();
+    if (localStorage.getItem("role") === "tenant_admin") {
+      api.get("/leads/team").then(r => setStaff(r.data.filter((m: Employee) => m.role === "member" && m.is_active)))
+        .catch(() => toast.error("Could not load the team"));
+    }
     fetchReminders();
   }, []);
 
   useEffect(() => {
     const id = setTimeout(fetchLeads, search ? 350 : 0);
     return () => clearTimeout(id);
-  }, [search, statusFilter, sourceFilter, range]);
+  }, [search, statusFilter, sourceFilter, range, intake, owner]);
 
-  useEffect(() => { fetchSourceCounts(); }, [range]);
+  useEffect(() => { fetchSourceCounts(); }, [range, intake, owner]);
 
   useEffect(() => {
     const id = setTimeout(fetchStatusCounts, search ? 350 : 0);
     return () => clearTimeout(id);
-  }, [search, sourceFilter, range]);
+  }, [search, sourceFilter, range, intake, owner]);
 
   // Esc se expanded row / reminders band
   useEffect(() => {
@@ -401,19 +413,45 @@ export default function LeadsPage() {
       const raw = (res.data && res.data.enabled_sources) || "google_ads,meta_ads,website";
       const srcList = String(raw).split(",").map((s: string) => s.trim()).filter(Boolean);
       setEnabledSources(srcList);
-      pageCache.sources = srcList;
       const b = { name: res.data.brand_name || res.data.name || "", logo: res.data.logo_url || "", color: res.data.accent_color || "#111827" };
       setBrand(b);
-      pageCache.brand = b;
     } catch {}
+  }
+
+  function fetchForms() {
+    api.get("/leads/forms").then(r => setForms(r.data)).catch(() => toast.error("Could not load form options"));
+  }
+
+  useEffect(() => {
+    function refresh() {
+      if (document.visibilityState !== "visible") return;
+      fetchForms(); fetchLeads(); fetchStatusCounts(); fetchSourceCounts(); fetchReminders();
+    }
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 60000);
+    return () => { window.removeEventListener("focus", refresh); window.clearInterval(timer); };
+  }, [search, statusFilter, sourceFilter, range, intake, owner]);
+
+  function scope() {
+    const query: Record<string,string> = {start: toApiIso(range.start), end: toApiIso(range.end)};
+    if (intake) query.intake_id = intake;
+    if (owner) query.owner = owner;
+    return query;
+  }
+
+  async function reassign(lead: Lead, employee: string) {
+    try {
+      await api.patch(`/leads/${lead.id}`, { assigned_to: employee || null });
+      toast.success("Lead owner updated");
+      fetchLeads(); fetchStatusCounts(); fetchSourceCounts();
+    } catch { toast.error("Could not update the owner. Check that the employee is active."); }
   }
 
   async function fetchLeads() {
     try {
       const params: Record<string, string> = {
         limit: "5000",
-        start: toApiIso(range.start),
-        end: toApiIso(range.end),
+        ...scope(),
       };
       if (search) params.search = search;
       if (statusFilter) params.status = statusFilter;
@@ -421,9 +459,12 @@ export default function LeadsPage() {
       const res = await api.get("/leads/", { params });
       setLeads(res.data.items);
       setTotal(res.data.total);
-      if (!search && !statusFilter && !sourceFilter && range.label === "All time") { pageCache.leads = res.data.items; pageCache.total = res.data.total; }
-    } catch {
-      router.push("/login");
+    } catch (error) {
+      const status = (error as {response?: {status: number}}).response?.status;
+      if (status === 401 || status === 403) {
+        setLeads([]); setReminders([]); setActivities([]);
+        router.push("/login");
+      } else toast.error("Could not refresh leads. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -432,7 +473,7 @@ export default function LeadsPage() {
   async function fetchSourceCounts() {
     try {
       const res = await api.get("/leads/stats/sources", {
-        params: { start: toApiIso(range.start), end: toApiIso(range.end) },
+        params: scope(),
       });
       const counts: Record<string, number> = {};
       let totalCount = 0;
@@ -448,7 +489,7 @@ export default function LeadsPage() {
   async function fetchStatusCounts() {
     try {
       // Ek hi call mein saare status counts (backend: /leads/stats/status)
-      const params: Record<string, string> = { start: toApiIso(range.start), end: toApiIso(range.end) };
+      const params = scope();
       if (search) params.search = search;
       if (sourceFilter) params.source = sourceFilter;
       const res = await api.get("/leads/stats/status", { params });
@@ -462,7 +503,6 @@ export default function LeadsPage() {
     try {
       const res = await api.get("/leads/reminders/list");
       setReminders(res.data.items || []);
-      pageCache.reminders = res.data.items || [];
     } catch {}
   }
 
@@ -487,7 +527,7 @@ export default function LeadsPage() {
   function jumpToLead(r: Reminder) {
     setShowReminders(false);
     if (!leads.some((l) => l.id === r.id)) {
-      setSearch(""); setStatusFilter(""); setSourceFilter(""); setRange(allTimeRange());
+      setSearch(""); setStatusFilter(""); setSourceFilter(""); setIntake(""); setOwner(""); setFirstColumn(""); setSecondColumn(""); setRange(allTimeRange());
     }
     setExpandedRow(r.id);
     setNewNote("");
@@ -498,8 +538,8 @@ export default function LeadsPage() {
 
   async function createLead() {
     try {
-      await api.post("/leads/", { ...form, source: "manual" });
-      toast.success("Lead added");
+      const saved = await api.post("/leads/", { ...form, source: "manual" });
+      toast.success(saved.data.routed ? "Lead added and routed to a teammate" : "Lead added");
       fetchStatusCounts();
       setForm({ name: "", phone: "", email: "", notes: "" });
       setShowForm(false);
@@ -625,10 +665,16 @@ export default function LeadsPage() {
     return dupIds;
   }
 
+  const ownerName = (id: string | null) => {
+    const employee = staff.find(m => m.id === id);
+    return employee?.full_name || employee?.email || (id ? "Former member" : "Unassigned");
+  };
+  const answerKeys = Array.from(new Set(leads.flatMap(l => Object.keys(l.answers || {})))).sort();
+
   function exportCsv() {
     const slug = range.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "all";
     const rows = [
-      ["Date", "Name", "Phone", "Email", "City", "Quantity", "Source", "UTM Campaign", "Status", "Follow-up", "Notes"],
+      ["Date", "Name", "Phone", "Email", "City", "Quantity", "Source", "UTM Campaign", "Status", "Follow-up", "Notes", "Form", "Assigned employee", ...answerKeys.map(k => "Form · " + k)],
       ...displayLeads.map((l) => {
         const p = parseNotes(l.notes);
         return [
@@ -637,11 +683,12 @@ export default function LeadsPage() {
           p.city || "", p.quantity || p.message || p.requirement || "",
           l.source, l.utm_campaign || "", l.status,
           l.follow_up_at ? new Date(l.follow_up_at).toLocaleString() : "",
-          (l.notes || "").replace(/\n/g, " | "),
+          (l.notes || "").replace(/\n/g, " | "), l.form_label || "", ownerName(l.assigned_to),
+          ...answerKeys.map(k => l.answers?.[k] || ""),
         ];
       }),
     ];
-    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/^([\s]*[=+@-])/, "'$1").replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -713,7 +760,6 @@ export default function LeadsPage() {
   displayLeads.forEach((l) => { const g = dayLabel(l.created_at); groupCounts[g] = (groupCounts[g] || 0) + 1; });
   let lastDayLabel: string | null = null;
 
-  const isAdmin = typeof window !== "undefined" && localStorage.getItem("role") !== "member";
   const logout = () => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); };
 
   return (
@@ -729,10 +775,10 @@ export default function LeadsPage() {
       <style>{`@keyframes leadOpen{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.lead-open{animation:leadOpen .18s ease-out}@media (prefers-reduced-motion:reduce){.lead-open{animation:none}}`}</style>
 
       {/* min-w-0 = flex parent ke andar content ko phailne se rokta hai (main fix) */}
-     <div className="min-w-0 w-full max-w-full">
+      <div className={`min-w-0 w-full max-w-full ${jakarta.className}`}>
         {/* Top bar */}
         <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 z-20">
-          <h1 className="text-[22px] font-extrabold tracking-tight text-zinc-900 mr-2">Leads</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-zinc-900 mr-2">{isAdmin ? "Leads" : "My leads"}</h1>
           <div className="flex items-center gap-1.5 flex-wrap">
             {visibleTabs.map((tab) => {
               const isActive = sourceFilter === tab.id;
@@ -814,6 +860,14 @@ export default function LeadsPage() {
           <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-2.5 mb-3 flex flex-wrap gap-2 items-center">
             <DateRangePicker range={range} onChange={(r) => setRange(r)} />
             <div className="h-5 w-px bg-zinc-200 hidden sm:block" />
+            {forms.length > 0 && <select className="text-[13px] rounded border border-zinc-200 py-1.5 px-2 max-w-48" aria-label="Filter by form" value={intake} onChange={e => { setIntake(e.target.value); setFirstColumn(""); setSecondColumn(""); }}>
+              <option value="">All forms</option>
+              {forms.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </select>}
+            {isAdmin && <select className="text-[13px] rounded border border-zinc-200 py-1.5 px-2 max-w-48" aria-label="Filter by owner" value={owner} onChange={e => setOwner(e.target.value)}>
+              <option value="">All owners</option><option value="none">Unassigned</option>
+              {staff.map(m => <option key={m.id} value={m.id}>{m.full_name || m.email}</option>)}
+            </select>}
             <Input placeholder="Search name, phone, email..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs h-8 text-[13px] min-w-[160px] flex-1" />
                         <div className="ml-auto flex gap-2">
               {isAdmin && <Button variant="outline" onClick={exportCsv} className="h-8 text-[13px]">Export CSV</Button>}
@@ -861,8 +915,14 @@ export default function LeadsPage() {
               <div>Lead</div>
               <div className="hidden md:block">Phone</div>
               <div className="hidden 2xl:block">Email</div>
-              <div className="hidden lg:block">City</div>
-              <div className="hidden lg:block">Quantity</div>
+              {[firstColumn, secondColumn].map((col,i) => (
+                <div key={i} className="hidden lg:block">
+                  {intake ? <select aria-label={`Display field ${i+1}`} className="w-full bg-transparent text-xs" value={col} onChange={e => (i ? setSecondColumn : setFirstColumn)(e.target.value)}>
+                    <option value="">{i ? "Quantity" : "City"}</option>
+                    {answerKeys.map(k => <option key={k} value={k}>{k}</option>)}
+                  </select> : (i ? "Quantity" : "City")}
+                </div>
+              ))}
               <div className="hidden xl:block">Source</div>
               <div>Status</div>
             </div>
@@ -893,6 +953,8 @@ export default function LeadsPage() {
               const grpLabel = dayLabel(lead.created_at);
               const showGroup = grpLabel !== lastDayLabel;
               lastDayLabel = grpLabel;
+              const firstValue = firstColumn ? lead.answers?.[firstColumn] : parsed.city;
+              const secondValue = secondColumn ? lead.answers?.[secondColumn] : quantity;
               const srcDot = SOURCE_TABS.find((t) => t.id === lead.source)?.dot;
               const created = new Date(lead.created_at);
 
@@ -922,6 +984,7 @@ export default function LeadsPage() {
                             {isDuplicate && <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] px-1.5 py-0.5 rounded">duplicate</span>}
                           </div>
                           <div className="text-[11px] text-zinc-400 truncate">
+                            {isAdmin && <span className="text-zinc-600">{ownerName(lead.assigned_to)} · </span>}
                             {timeAgo(lead.created_at)} · {created.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                             
                             <span className="md:hidden">{lead.phone ? ` · ${lead.phone}` : ""}</span>
@@ -946,11 +1009,11 @@ export default function LeadsPage() {
                       <div className="hidden 2xl:block text-xs text-zinc-600 truncate" title={lead.email || ""}>{lead.email || "-"}</div>
 
                       {/* City (lg) */}
-                      <div className="hidden lg:block text-zinc-700 truncate" title={parsed.city || ""}>{parsed.city || "-"}</div>
+                      <div className="hidden lg:block text-zinc-700 truncate" title={firstValue || ""}>{firstValue || "-"}</div>
 
                       {/* Quantity (lg) */}
                       <div className="hidden lg:block text-xs min-w-0">
-                        {quantity ? <span className="inline-block max-w-full truncate align-middle bg-primary/10 text-primary px-2.5 py-0.5 rounded-full font-semibold" title={quantity}>{quantity}</span> : "-"}
+                        {secondValue ? <span className="inline-block max-w-full truncate align-middle bg-primary/10 text-primary px-2.5 py-0.5 rounded-full font-semibold" title={secondValue}>{secondValue}</span> : "-"}
                       </div>
 
                       {/* Source (xl) */}
@@ -983,7 +1046,19 @@ export default function LeadsPage() {
                             {/* Details */}
                             <div className="grid grid-cols-2 gap-x-4 gap-y-4 text-xs bg-white border border-zinc-200/70 rounded-2xl p-5">
                               <Field label="Submitted" value={created.toLocaleString()} />
-                              <Field label="Form" value={parsed.form} />
+                              <Field label="Form" value={lead.form_label || parsed.form} />
+                              {isAdmin && <label className="col-span-2 text-zinc-500">Assigned employee
+                                <select className="w-full mt-1 rounded-lg border p-2 font-medium text-zinc-900" value={lead.assigned_to || ""} onChange={e => reassign(lead, e.target.value)}>
+                                  <option value="">Unassigned</option>
+                                  {staff.map(m => <option key={m.id} value={m.id}>{m.full_name || m.email}</option>)}
+                                </select>
+                              </label>}
+                              {lead.answers && <div className="col-span-2 border-y border-zinc-100 py-3">
+                                <div className="font-semibold mb-2">Form answers</div>
+                                {Object.entries(lead.answers).map(([k,v]) => <div key={k} className="grid grid-cols-2 gap-3 py-1 break-words">
+                                  <span className="text-zinc-500">{k}</span><span className="whitespace-pre-wrap font-medium">{v}</span>
+                                </div>)}
+                              </div>}
                               <Field label="Email" value={lead.email} />
                               <Field label="City" value={parsed.city} />
                               <Field label="Quantity" value={quantity} />

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import ClientForms from "@/components/ClientForms";
 
 interface ClientRow {
   id: string; name: string; slug: string; plan: string;
@@ -70,7 +71,7 @@ export default function AgencyDashboard() {
   const [detail, setDetail] = useState<any>(null);
   const [leads, setLeads] = useState<any[]>([]);
   const [created, setCreated] = useState<any>(null);
-  const [tab, setTab] = useState<"manage" | "leads" | "email" | "billing">("manage");
+  const [tab, setTab] = useState<"manage" | "forms" | "leads" | "email" | "billing">("manage");
 
   // editable settings (for open client)
   const [eRate, setERate] = useState(""); const [ePlan, setEPlan] = useState("");
@@ -405,6 +406,7 @@ export default function AgencyDashboard() {
                               <div className="flex gap-2 mb-4 flex-wrap">
                                 {[
                                   { k: "manage",  label: "Manage",         icon: ic.settings, onClick: () => setTab("manage") },
+                                  { k: "forms", label: "Forms & Meta", icon: ic.link, onClick: () => setTab("forms") },
                                   { k: "leads",   label: `Leads (${c.leads})`, icon: ic.leads, onClick: () => { setTab("leads"); loadLeads(c.id); } },
                                   { k: "email",   label: "Email",          icon: ic.mail,     onClick: () => { setTab("email"); loadCampaignMeta(c.id); } },
                                   { k: "billing", label: "Billing",        icon: ic.card,     onClick: () => { setTab("billing"); loadBilling(c.id); } },
@@ -416,6 +418,7 @@ export default function AgencyDashboard() {
                                 ))}
                               </div>
 
+                              {tab === "forms" && <ClientForms key={c.id} client={c.id} name={c.name} />}
                               {tab === "manage" && (
                                 <div className="space-y-4">
                                   {/* Client header strip */}
@@ -648,7 +651,12 @@ export default function AgencyDashboard() {
                                       {leads.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-zinc-400">No leads</td></tr>}
                                       {leads.map((l) => (
                                         <tr key={l.id} className="border-t border-zinc-100 hover:bg-zinc-50/60 transition">
-                                          <td className="px-3 py-2 font-medium text-zinc-700">{l.name || "—"}</td>
+                                          <td className="px-3 py-2 font-medium text-zinc-700">{l.name || "—"}
+                                            {l.form_label && <details className="text-xs text-zinc-500 font-normal">
+                                              <summary className="cursor-pointer">{l.form_label}</summary>
+                                              {Object.entries(l.answers || {}).map(([k,v]) => <p key={k} className="whitespace-normal break-words max-w-xs">{k} · {String(v)}</p>)}
+                                            </details>}
+                                          </td>
                                           <td className="px-3 py-2 text-zinc-500">{l.phone || "—"}</td>
                                           <td className="px-3 py-2 text-zinc-500 capitalize">{(l.source || "").replace("_", " ")}</td>
                                           <td className="px-3 py-2">

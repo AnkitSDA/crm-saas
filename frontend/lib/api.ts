@@ -13,3 +13,19 @@ api.interceptors.request.use((config) => {
 })
 
 export default api
+
+if (typeof window !== "undefined") {
+  // Retire lead snapshots from previous versions, including on shared browsers.
+  for (const key of Object.keys(sessionStorage)) {
+    if (/^(dashLeads|dashSpends):/.test(key)) sessionStorage.removeItem(key)
+  }
+  window.addEventListener("storage", event => {
+    if (event.storageArea === localStorage && (event.key === "token" || event.key === null)) {
+      sessionStorage.removeItem("reminderPopupShown")
+      window.location.replace(localStorage.getItem("token") ? "/" : "/login")
+    }
+  })
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.reload()
+  })
+}

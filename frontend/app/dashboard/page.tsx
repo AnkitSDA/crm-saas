@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
+import useClientAdmin from "@/lib/useClientAdmin";
 import AppShell from "@/components/AppShell";
 import ReminderPopup from "@/components/ReminderPopup";
 
@@ -11,10 +12,6 @@ interface Lead {
 }
 interface RangeSel { start: Date; end: Date; label: string; }
 
-function toNaiveIso(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
 interface Spend { id: string; month: string; source: string; amount: number; }
 interface Reminder {
   id: string; name: string | null; phone: string | null;
@@ -211,6 +208,7 @@ function DateRangePicker({ range, onChange }: { range: RangeSel; onChange: (r: R
 /* ---------- App shell: dark sidebar (desktop) + top bar ---------- */
 export default function DashboardPage() {
   const router = useRouter();
+  const isAdmin = useClientAdmin();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [spends, setSpends] = useState<Spend[]>([]);
   const [loading, setLoading] = useState(true);
@@ -231,21 +229,19 @@ export default function DashboardPage() {
     const len = range.end.getTime() - range.start.getTime();
     const from = new Date(range.start.getTime() - len); // previous period start
     return api
-      .get("/leads/", { params: { limit: 5000, start: toNaiveIso(from), end: toNaiveIso(range.end) } })
+      .get("/leads/", { params: { limit: 5000, start: from.toISOString(), end: range.end.toISOString() } })
       .then((r) => {
         const items = r.data.items || [];
         setLeads(items);
-        try { sessionStorage.setItem(leadsKey(), JSON.stringify(items)); } catch {}
+
       });
   }
-  const tokenTail = () => (localStorage.getItem("token") || "").slice(-16);
-  const leadsKey = () => `dashLeads:${tokenTail()}:${range.label}`;
-  const spendsKey = () => `dashSpends:${tokenTail()}`;
   function loadSpends() {
+    if (localStorage.getItem("role") === "member") return Promise.resolve();
     return api.get("/leads/spends").then((r) => {
       const data = r.data || [];
       setSpends(data);
-      try { sessionStorage.setItem(spendsKey(), JSON.stringify(data)); } catch {}
+
     }).catch(() => {});
   }
   function loadTenant() {
@@ -282,14 +278,6 @@ export default function DashboardPage() {
     try {
       const cached = localStorage.getItem("brandCache");
       if (cached) setBrand(JSON.parse(cached));
-      // Show the last loaded numbers immediately, then refresh in the background
-      const lc = sessionStorage.getItem(leadsKey());
-      if (lc) {
-        setLeads(JSON.parse(lc));
-        const sc = sessionStorage.getItem(spendsKey());
-        if (sc) setSpends(JSON.parse(sc));
-        setLoading(false);
-      }
     } catch {}
     loadTenant();
     loadReminders();
@@ -299,7 +287,7 @@ export default function DashboardPage() {
   if (loading) {
     // Show the app shell right away with placeholders instead of a blank screen
     return (
-      <AppShell brand={brand} active="/dashboard" isAdmin={typeof window !== "undefined" && localStorage.getItem("role") !== "member"}
+      <AppShell brand={brand} active="/dashboard" isAdmin={isAdmin}
         onLogout={() => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); }}>
         <div className="bg-white/90 border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex items-center gap-3">
           <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 mr-2">Dashboard</h1>
@@ -430,7 +418,6 @@ export default function DashboardPage() {
   }
 
   const wonLeadsInPeriod = filtered.filter((l) => l.status === "won");
-  const isAdmin = (typeof window !== "undefined" && localStorage.getItem("role") !== "member");
   const logout = () => { sessionStorage.removeItem("reminderPopupShown"); localStorage.clear(); router.push("/login"); };
 
   return (
@@ -454,7 +441,7 @@ export default function DashboardPage() {
       <div className="px-4 sm:px-6 py-5 max-w-[1600px] w-full mx-auto">
         {/* KPI strip */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
-          <KpiCard label="Total Leads" icon={ic.users} delta={deltaPct}><CountUp value={total} /></KpiCard>
+          <KpiCard label={isAdmin ? "Total Leads" : "My Leads"} icon={ic.users} delta={deltaPct}><CountUp value={total} /></KpiCard>
           <KpiCard label="Won" icon={ic.trophy} accent="text-emerald-700"><CountUp value={won} suffix={` (${convRate}%)`} /></KpiCard>
           <KpiCard label="Untouched" icon={ic.alert} accent={untouched > 0 ? "text-red-600" : "text-zinc-900"}><CountUp value={untouched} /></KpiCard>
           <KpiCard label="Pipeline Value" icon={ic.pipeline} accent="text-primary">{pipelineValue > 0 ? money(pipelineValue) : "—"}</KpiCard>
@@ -463,6 +450,7 @@ export default function DashboardPage() {
         </div>
 
         {/* ROAS by Source */}
+        {isAdmin && (
         <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] mb-4">
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-100">
             <h3 className="text-[13px] font-semibold text-zinc-700 flex items-center gap-2"><Icon d={ic.rupee} size={13} className="text-zinc-400" />ROAS by Source · {range.label}</h3>
@@ -510,6 +498,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        )}
         {/* Trend + Donut */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
           <div className="lg:col-span-2 bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] p-4">
