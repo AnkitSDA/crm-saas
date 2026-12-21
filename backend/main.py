@@ -4,13 +4,31 @@ from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from database import engine, Base
-from routers import auth, leads, webhooks, tenant, admin, campaigns
+from routers import auth, leads, webhooks, tenant, admin, campaigns, forms
+from contextlib import asynccontextmanager
+from threading import Thread, Event
+from meta_sync import worker
 import models
 import os
 
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="CRM API", version="1.1.0")
+@asynccontextmanager
+async def lifespan(app):
+    stop = Event()
+    thread = None
+    if os.getenv("META_APP_SECRET") and os.getenv("META_WORKER", "1") != "0":
+        thread = Thread(target=worker, args=(stop,), daemon=True, name="meta-inbox")
+        thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        if thread:
+            thread.join(timeout=4)
+
+
+app = FastAPI(title="CRM API", version="1.2.0", lifespan=lifespan)
 
 # CORS - read from env. Set ALLOWED_ORIGINS on Render as a comma-separated list, e.g.:
 #   ALLOWED_ORIGINS=https://app.yourcrm.com,https://crm-frontend.vercel.app,http://localhost:3000
@@ -37,8 +55,10 @@ async def server_timing(request: Request, call_next):
     app_ms = f"app;dur={(time.perf_counter() - start) * 1000:.0f}"
     existing = response.headers.get("Server-Timing")
     response.headers["Server-Timing"] = f"{existing}, {app_ms}" if existing else app_ms
+    response.headers["Cache-Control"] = "no-store"
     return response
 
+app.include_router(forms.router)
 app.include_router(auth.router)
 app.include_router(leads.router)
 app.include_router(webhooks.router)
@@ -48,7 +68,7 @@ app.include_router(campaigns.router)
 
 @app.get("/")
 def root():
-    return {"status": "CRM backend is live", "version": "1.1.0"}
+    return {"status": "CRM backend is live", "version": "1.2.0"}
 
 @app.get("/health")
 def health():

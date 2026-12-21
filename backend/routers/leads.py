@@ -5,10 +5,11 @@ from sqlalchemy import func, or_, case, inspect as sa_inspect
 from passlib.context import CryptContext
 from pydantic import BaseModel
 from typing import Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from database import get_db
 from models import Lead, LeadActivity, AdSpend, User, normalize_phone
 from deps import get_current_tenant, get_current_user, require_tenant_admin
+from routing import lock_client, rotate, staff_ids, visible_leads, own_lead, insert_locked
 import uuid
 
 router = APIRouter(prefix="/leads", tags=["leads"])
@@ -23,27 +24,6 @@ def _json_default(o):
         return o.isoformat()
     return str(o)
 pwd = CryptContext(schemes=["bcrypt"])
-
-
-def _parse_dt(s: str) -> datetime:
-    # Frontend ab UTC ISO bhejta hai ("2026-11-30T18:30:00.000Z"). Python 3.10 tak fromisoformat 'Z' nahi samajhta,
-    # isliye Z ko +00:00 banate hain. Bina Z wali naive ISO bhi chalti hai.
-    return datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
-
-
-def _apply_range(q, start: Optional[str], end: Optional[str]):
-    # Pehle galat date chupchap ignore ho jati thi (aur poori leads aa jati thi). Ab 400 milega.
-    if start:
-        try:
-            q = q.filter(Lead.created_at >= _parse_dt(start))
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid 'start' date")
-    if end:
-        try:
-            q = q.filter(Lead.created_at < _parse_dt(end))
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid 'end' date")
-    return q
 
 
 class LeadCreate(BaseModel):
@@ -80,99 +60,111 @@ class TeamMemberCreate(BaseModel):
     password:  str
 
 
+class Filters:
+    def __init__(self, source: str | None = None, search: str | None = None,
+                 campaign: str | None = None, days: int | None = Query(None, ge=1, le=3650),
+                 start: datetime | None = None, end: datetime | None = None,
+                 intake_id: str | None = None, owner: str | None = None):
+        self.source, self.search, self.campaign = source, search, campaign
+        def utc(dt):
+            return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt and dt.tzinfo else dt
+        self.days, self.start, self.end = days, utc(start), utc(end)
+        self.intake_id, self.owner = intake_id, owner
+
+    def apply(self, db, user):
+        q = visible_leads(db, user)
+        if self.source:
+            q = q.filter(Lead.source == self.source)
+        if self.campaign:
+            q = q.filter(Lead.utm_campaign == self.campaign)
+        if self.intake_id:
+            q = q.filter(Lead.intake_id == self.intake_id)
+        if self.owner:
+            q = q.filter(Lead.assigned_to.is_(None) if self.owner == "none" else Lead.assigned_to == self.owner)
+        if self.days:
+            q = q.filter(Lead.created_at >= datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=self.days))
+        if self.start:
+            q = q.filter(Lead.created_at >= self.start)
+        if self.end:
+            q = q.filter(Lead.created_at < self.end)
+        if self.search:
+            like = f"%{self.search}%"
+            q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
+        return q
+
+
 @router.get("/")
-def get_leads(
-    tenant_id: str               = Depends(get_current_tenant),
-    db:        Session           = Depends(get_db),
-    status:    Optional[str]     = Query(None),
-    source:    Optional[str]     = Query(None),
-    search:    Optional[str]     = Query(None),
-    campaign:  Optional[str]     = Query(None),
-    days:      Optional[int]     = Query(None, ge=1, le=365),
-    start:     Optional[str]     = Query(None),   # naive local ISO, e.g. 2026-06-01T00:00:00
-    end:       Optional[str]     = Query(None),   # exclusive upper bound
-    limit:     int               = Query(100, ge=1, le=5000),
-    offset:    int               = Query(0,  ge=0),
-):
-    q = db.query(Lead).filter(Lead.tenant_id == tenant_id)
-    if status:   q = q.filter(Lead.status == status)
-    if source:   q = q.filter(Lead.source == source)
-    if campaign: q = q.filter(Lead.utm_campaign == campaign)
-    if days:     q = q.filter(Lead.created_at >= datetime.utcnow() - timedelta(days=days))
-    # Date range filter runs in SQL so older months work no matter how many leads exist
-    q = _apply_range(q, start, end)
-    if search:
-        like = f"%{search}%"
-        q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
+def get_leads(user: User = Depends(get_current_user), db: Session = Depends(get_db),
+              filters: Filters = Depends(), status: str | None = None,
+              limit: int = Query(100, ge=1, le=5000), offset: int = Query(0, ge=0)):
+    q = filters.apply(db, user)
+    if status:
+        q = q.filter(Lead.status == status)
     total = q.count()
-    leads = q.order_by(Lead.created_at.desc()).offset(offset).limit(limit).all()
-    items = [{k: getattr(l, k) for k in _LEAD_ATTRS} for l in leads]
+    rows = q.order_by(Lead.created_at.desc(), Lead.id).offset(offset).limit(limit).all()
+    items = [{k: getattr(l, k) for k in _LEAD_ATTRS} for l in rows]
+    for item in items:
+        for field in ("created_at", "updated_at"):
+            stamp = item.get(field)
+            if stamp and stamp.tzinfo is None:
+                item[field] = stamp.replace(tzinfo=timezone.utc)
     return Response(content=json.dumps({"total": total, "items": items}, default=_json_default),
-                    media_type="application/json")
+                    media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/forms")
+def form_options(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    forms = (visible_leads(db, user).filter(Lead.intake_id.isnot(None))
+             .with_entities(Lead.intake_id, func.max(Lead.form_label)).group_by(Lead.intake_id).all())
+    return [{"id": k, "label": v} for k, v in forms]
 
 
 @router.post("/")
-def create_lead(data: LeadCreate, tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
-    lead = Lead(id=str(uuid.uuid4()), tenant_id=tenant_id, name=data.name, phone=data.phone,
-                email=data.email, source=data.source or "manual", notes=data.notes, status="new")
-    db.add(lead); db.commit(); db.refresh(lead)
-    return lead
+def create_lead(data: LeadCreate, user: User = Depends(get_current_user),
+                tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    client = lock_client(db, tenant_id)
+    lead, _ = insert_locked(db, client, Lead(name=data.name, phone=data.phone, email=data.email,
+                                            source="manual", notes=data.notes, status="new"))
+    if user.role == "member" and lead.assigned_to != user.id:
+        result = {"routed": True}
+    else:
+        result = {k: getattr(lead, k) for k in _LEAD_ATTRS}
+    db.commit()
+    return result
 
 
 @router.get("/stats/sources")
-def source_breakdown(
-    tenant_id: str           = Depends(get_current_tenant),
-    db:        Session       = Depends(get_db),
-    days:      Optional[int] = Query(None, ge=1, le=3650),
-    start:     Optional[str] = Query(None),   # naive local ISO
-    end:       Optional[str] = Query(None),   # exclusive upper bound
-):
-    q = db.query(Lead.source, func.count(Lead.id)).filter(Lead.tenant_id == tenant_id)
-    if days:
-        q = q.filter(Lead.created_at >= datetime.utcnow() - timedelta(days=days))
-    q = _apply_range(q, start, end)
-    rows = q.group_by(Lead.source).order_by(func.count(Lead.id).desc()).all()
+def source_breakdown(user: User = Depends(get_current_user), db: Session = Depends(get_db),
+                     filters: Filters = Depends()):
+    rows = (filters.apply(db, user).with_entities(Lead.source, func.count(Lead.id))
+            .group_by(Lead.source).order_by(func.count(Lead.id).desc()).all())
     return [{"source": s or "unknown", "count": c} for s, c in rows]
 
 
-# Leads page ke status cards ke liye: saare status counts ek hi query mein (/leads/ jaisi hi filtering)
 @router.get("/stats/status")
-def status_breakdown(
-    tenant_id: str           = Depends(get_current_tenant),
-    db:        Session       = Depends(get_db),
-    source:    Optional[str] = Query(None),
-    search:    Optional[str] = Query(None),
-    start:     Optional[str] = Query(None),
-    end:       Optional[str] = Query(None),   # exclusive upper bound
-):
-    q = db.query(Lead.status, func.count(Lead.id)).filter(Lead.tenant_id == tenant_id)
-    if source:
-        q = q.filter(Lead.source == source)
-    if search:
-        like = f"%{search}%"
-        q = q.filter(or_(Lead.name.ilike(like), Lead.phone.ilike(like), Lead.email.ilike(like)))
-    q = _apply_range(q, start, end)
-    counts = {"new": 0, "contacted": 0, "qualified": 0, "won": 0, "lost": 0}
-    for st, c in q.group_by(Lead.status).all():
-        counts[st or "new"] = counts.get(st or "new", 0) + int(c)
-    return counts
+def status_breakdown(user: User = Depends(get_current_user), db: Session = Depends(get_db),
+                     filters: Filters = Depends()):
+    rows = (filters.apply(db, user).with_entities(Lead.status, func.count(Lead.id))
+            .group_by(Lead.status).all())
+    return {s or "unknown": n for s, n in rows}
 
 
 @router.get("/stats/campaigns")
-def campaign_breakdown(tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db), days: int = Query(30, ge=1, le=365)):
-    cutoff = datetime.utcnow() - timedelta(days=days)
-    rows = (db.query(Lead.utm_campaign, func.count(Lead.id).label("total"),
-                     func.sum(case((Lead.status == "won", 1), else_=0)).label("won"))
-            .filter(Lead.tenant_id == tenant_id, Lead.created_at >= cutoff, Lead.utm_campaign.isnot(None))
+def campaign_breakdown(user: User = Depends(get_current_user), db: Session = Depends(get_db),
+                       days: int = Query(30, ge=1, le=365)):
+    rows = (visible_leads(db, user).with_entities(Lead.utm_campaign, func.count(Lead.id),
+                     func.sum(case((Lead.status == "won", 1), else_=0)))
+            .filter(Lead.created_at >= datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days), Lead.utm_campaign.isnot(None))
             .group_by(Lead.utm_campaign).order_by(func.count(Lead.id).desc()).all())
     return [{"campaign": c, "total": int(t or 0), "won": int(w or 0)} for c, t, w in rows]
 
 
 @router.get("/stats/daily")
-def daily_counts(tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db), days: int = Query(14, ge=1, le=90)):
-    cutoff = datetime.utcnow() - timedelta(days=days)
-    rows = (db.query(func.date(Lead.created_at).label("d"), func.count(Lead.id))
-            .filter(Lead.tenant_id == tenant_id, Lead.created_at >= cutoff).group_by("d").order_by("d").all())
+def daily_counts(user: User = Depends(get_current_user), db: Session = Depends(get_db),
+                 days: int = Query(14, ge=1, le=90)):
+    rows = (visible_leads(db, user).with_entities(func.date(Lead.created_at).label("d"), func.count(Lead.id))
+            .filter(Lead.created_at >= datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days))
+            .group_by("d").order_by("d").all())
     return [{"date": str(d), "count": c} for d, c in rows]
 
 
@@ -212,16 +204,19 @@ def cleanup_duplicates(admin: User = Depends(require_tenant_admin), tenant_id: s
 # ---- Team management (tenant_admin only) ----
 @router.get("/team")
 def list_team(admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    counts = dict(db.query(Lead.assigned_to, func.count(Lead.id)).filter_by(tenant_id=tenant_id)
+                  .group_by(Lead.assigned_to).all())
     rows = (db.query(User).filter(User.tenant_id == tenant_id).order_by(User.created_at.asc()).all())
     return [{
         "id": u.id, "full_name": u.full_name, "email": u.email,
-        "role": u.role, "is_active": u.is_active,
+        "role": u.role, "is_active": u.is_active, "owned": counts.get(u.id, 0),
         "created_at": u.created_at.isoformat() if u.created_at else None,
     } for u in rows]
 
 
 @router.post("/team")
 def add_team_member(data: TeamMemberCreate, admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    lock_client(db, tenant_id)
     email = (data.email or "").strip().lower()
     if not email or not data.full_name.strip():
         raise HTTPException(status_code=400, detail="Name aur email dono zaroori hain")
@@ -238,6 +233,7 @@ def add_team_member(data: TeamMemberCreate, admin: User = Depends(require_tenant
 
 @router.delete("/team/{user_id}")
 def remove_team_member(user_id: str, admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    lock_client(db, tenant_id)
     u = db.query(User).filter(User.id == user_id, User.tenant_id == tenant_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="Team member not found")
@@ -245,16 +241,34 @@ def remove_team_member(user_id: str, admin: User = Depends(require_tenant_admin)
         raise HTTPException(status_code=400, detail="Admin ko remove nahi kar sakte")
     if u.id == admin.id:
         raise HTTPException(status_code=400, detail="Khud ko remove nahi kar sakte")
+    db.query(Lead).filter_by(tenant_id=tenant_id, assigned_to=user_id).update(
+        {Lead.assigned_to: None}, synchronize_session=False)
     db.delete(u); db.commit()
     return {"ok": True}
 
 
+@router.post("/distribute")
+def distribute(admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant),
+               db: Session = Depends(get_db)):
+    client = lock_client(db, tenant_id)
+    staff = staff_ids(db, tenant_id)
+    if not staff:
+        raise HTTPException(409, "Add at least one active employee first")
+    batch = (db.query(Lead).filter_by(tenant_id=tenant_id, assigned_to=None)
+             .filter(Lead.status.notin_(["won", "lost"])).order_by(Lead.created_at, Lead.id)
+             .limit(1000).with_for_update().all())
+    for lead in batch:
+        lead.assigned_to = rotate(client, staff)
+    db.commit()
+    return {"assigned": len(batch)}
+
+
 # ---- Reminders ----
 @router.get("/reminders/list")
-def reminders_list(tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
-    rows = (db.query(Lead).filter(Lead.tenant_id == tenant_id, Lead.follow_up_at.isnot(None),
+def reminders_list(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = (visible_leads(db, user).filter(Lead.follow_up_at.isnot(None),
             Lead.status.notin_(["won", "lost"])).order_by(Lead.follow_up_at.asc()).limit(200).all())
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     return {"items": [{"id": l.id, "name": l.name, "phone": l.phone,
             "follow_up_at": l.follow_up_at.isoformat() if l.follow_up_at else None,
             "status": l.status, "overdue": bool(l.follow_up_at and l.follow_up_at < now)} for l in rows],
@@ -263,7 +277,7 @@ def reminders_list(tenant_id: str = Depends(get_current_tenant), db: Session = D
 
 # ---- Ad Spend (ROAS) ---- (admin only for writes)
 @router.get("/spends")
-def list_spends(tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+def list_spends(admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
     rows = (db.query(AdSpend).filter(AdSpend.tenant_id == tenant_id).order_by(AdSpend.month.desc()).all())
     return [{"id": s.id, "month": s.month, "source": s.source, "amount": s.amount} for s in rows]
 
@@ -291,7 +305,8 @@ def delete_spend(spend_id: str, admin: User = Depends(require_tenant_admin), ten
 
 # ---- Activities ----
 @router.get("/{lead_id}/activities")
-def get_activities(lead_id: str, tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+def get_activities(lead_id: str, user: User = Depends(get_current_user), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    own_lead(db, user, lead_id)
     rows = (db.query(LeadActivity).filter(LeadActivity.lead_id == lead_id, LeadActivity.tenant_id == tenant_id)
             .order_by(LeadActivity.created_at.desc()).all())
     return [{"id": a.id, "note": a.note, "activity_type": a.activity_type, "created_by": a.created_by,
@@ -300,8 +315,7 @@ def get_activities(lead_id: str, tenant_id: str = Depends(get_current_tenant), d
 
 @router.post("/{lead_id}/activities")
 def add_activity(lead_id: str, data: ActivityCreate, user: User = Depends(get_current_user), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
-    lead = db.query(Lead).filter(Lead.id == lead_id, Lead.tenant_id == tenant_id).first()
-    if not lead: raise HTTPException(status_code=404, detail="Lead not found")
+    own_lead(db, user, lead_id, writing=True)
     # created_by is set from the logged-in user, not the client — so we know who did what
     author = (user.full_name or user.email or "Unknown")
     a = LeadActivity(id=str(uuid.uuid4()), lead_id=lead_id, tenant_id=tenant_id, note=data.note,
@@ -312,20 +326,27 @@ def add_activity(lead_id: str, data: ActivityCreate, user: User = Depends(get_cu
 
 
 @router.get("/{lead_id}")
-def get_lead(lead_id: str, tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
-    lead = db.query(Lead).filter(Lead.id == lead_id, Lead.tenant_id == tenant_id).first()
-    if not lead: raise HTTPException(status_code=404, detail="Lead not found")
-    return lead
+def get_lead(lead_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return own_lead(db, user, lead_id)
 
 
 @router.patch("/{lead_id}")
-def update_lead(lead_id: str, data: LeadUpdate, tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
-    lead = db.query(Lead).filter(Lead.id == lead_id, Lead.tenant_id == tenant_id).first()
-    if not lead: raise HTTPException(status_code=404, detail="Lead not found")
-    for field, value in data.model_dump(exclude_unset=True).items():
+def update_lead(lead_id: str, data: LeadUpdate, user: User = Depends(get_current_user),
+                tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    fields = data.model_dump(exclude_unset=True)
+    if {"assigned_to", "deal_value"} & fields.keys():
+        require_tenant_admin(user)
+    if "assigned_to" in fields:
+        lock_client(db, tenant_id)
+        if data.assigned_to is not None and data.assigned_to not in staff_ids(db, tenant_id):
+            raise HTTPException(422, "Choose an active employee of this client")
+    lead = own_lead(db, user, lead_id, writing=True)
+    for field, value in fields.items():
         setattr(lead, field, value)
-    db.commit(); db.refresh(lead)
-    return lead
+    db.flush()
+    result = {k: getattr(lead, k) for k in _LEAD_ATTRS}
+    db.commit()
+    return result
 
 
 @router.delete("/{lead_id}")

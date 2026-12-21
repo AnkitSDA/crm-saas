@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta
 from database import get_db
-from models import Tenant, User, Lead, AdSpend, Payment, gen_api_key
+from models import LeadActivity, IntakeForm, MetaDelivery, Campaign, Tenant, User, Lead, AdSpend, Payment, gen_api_key
 from deps import require_super_admin
 import uuid, secrets
 
@@ -337,6 +337,7 @@ def client_leads(tenant_id: str,
         "id": l.id, "name": l.name, "phone": l.phone, "email": l.email,
         "source": l.source, "status": l.status, "notes": l.notes,
         "deal_value": getattr(l, "deal_value", None),
+        "form_label": l.form_label, "answers": l.answers, "assigned_to": l.assigned_to,
         "created_at": l.created_at,
     } for l in leads]
 
@@ -367,6 +368,10 @@ def delete_client(tenant_id: str, admin: User = Depends(require_super_admin), db
     if has_super:
         raise HTTPException(status_code=400, detail="Cannot delete the agency (super_admin) tenant")
 
+    from routing import lock_client
+    lock_client(db, tenant_id)
+    for model in (MetaDelivery, IntakeForm, LeadActivity, Campaign):
+        db.query(model).filter_by(tenant_id=tenant_id).delete(synchronize_session=False)
     deleted_leads = db.query(Lead).filter(Lead.tenant_id == tenant_id).delete(synchronize_session=False)
     try:
         db.query(AdSpend).filter(AdSpend.tenant_id == tenant_id).delete(synchronize_session=False)

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, Text, DateTime, Float, Integer, Index
+from sqlalchemy import Column, String, Boolean, Text, DateTime, Float, Integer, Index, JSON, UniqueConstraint
 from sqlalchemy.sql import func
 from database import Base
 import uuid
@@ -32,6 +32,7 @@ class Tenant(Base):
     plan       = Column(String(50), default="trial")
     is_active  = Column(Boolean, default=True)
     created_at = Column(DateTime, server_default=func.now())
+    last_member_id = Column(String(36))
     access_mode = Column(String(20), default="active")
     brand_name      = Column(String(120))                              # 👈 ADD
     logo_url        = Column(String(500))                              # 👈 ADD
@@ -59,6 +60,10 @@ class Lead(Base):
     status      = Column(String(50), default="new", index=True)
     notes       = Column(Text)
     assigned_to = Column(String(36), nullable=True, index=True)
+    intake_id   = Column(String(36), index=True)
+    form_label  = Column(String(120))
+    answers     = Column(JSON)
+    event_key   = Column(String(220))
     follow_up_at = Column(DateTime, nullable=True, index=True)
     deal_value  = Column(Float, nullable=True)
 
@@ -77,6 +82,8 @@ class Lead(Base):
     created_at  = Column(DateTime, server_default=func.now())
     updated_at  = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
+Index("uq_lead_event", Lead.tenant_id, Lead.event_key, unique=True)
+Index("ix_leads_owner", Lead.tenant_id, Lead.assigned_to, Lead.created_at)
 Index("ix_leads_tenant_created", Lead.tenant_id, Lead.created_at)
 
 
@@ -133,3 +140,33 @@ class Payment(Base):                                 # 👈 ADD (manual billing 
     paid_at    = Column(DateTime, server_default=func.now())
 
 Index("ix_payments_tenant", Payment.tenant_id)
+
+class IntakeForm(Base):
+    __tablename__ = "intake_forms"
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    tenant_id = Column(String(36), nullable=False, index=True)
+    label = Column(String(120), nullable=False)
+    kind = Column(String(12), nullable=False)
+    page_id = Column(String(40))
+    meta_form_id = Column(String(40))
+    field_map = Column(JSON, nullable=False, default=dict)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+    __table_args__ = (UniqueConstraint("page_id", "meta_form_id", name="uq_meta_route"),)
+
+
+class MetaDelivery(Base):
+    """Durable inbox. Store IDs only, never Page tokens or raw answers."""
+    __tablename__ = "meta_deliveries"
+    id = Column(String(40), primary_key=True)
+    tenant_id = Column(String(36), nullable=False, index=True)
+    form_id = Column(String(36), nullable=False, index=True)
+    ad_id = Column(String(40))
+    state = Column(String(12), nullable=False, default="queued")
+    attempts = Column(Integer, nullable=False, default=0)
+    next_try = Column(DateTime, nullable=False)
+    error = Column(String(160))
+    created_at = Column(DateTime, server_default=func.now())
+
+
+Index("ix_meta_due", MetaDelivery.state, MetaDelivery.next_try)
