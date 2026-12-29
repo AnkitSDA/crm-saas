@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, case, or_
 from passlib.context import CryptContext
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional,Literal
 from datetime import datetime, timedelta
 from database import get_db
 from models import LeadActivity, IntakeForm, MetaDelivery, Campaign, Tenant, User, Lead, AdSpend, Payment, gen_api_key
@@ -35,7 +35,7 @@ class UpdateClient(BaseModel):
     plan:            Optional[str]   = None
     is_active:       Optional[bool]  = None
     enabled_sources: Optional[str]   = None   # csv: "google_ads,meta_ads,website"
-    access_mode:     Optional[str]   = None   # active|block_all|block_leads|block_login
+    access_mode: Optional[Literal["active", "block_all", "block_leads", "block_login"]] = None   # active|block_all|block_leads|block_login
     brand_name:      Optional[str]   = None
     logo_url:        Optional[str]   = None
     accent_color:    Optional[str]   = None
@@ -144,10 +144,10 @@ def list_clients(admin: User = Depends(require_super_admin), db: Session = Depen
     tot["roas"] = (tot["revenue"] / tot["spend"]) if tot["spend"] > 0 else None
     return {"totals": tot, "clients": clients, "period": period}
 
-
 @router.post("/clients")
 def create_client(data: CreateClient, admin: User = Depends(require_super_admin), db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == data.email).first():
+    data.email = data.email.strip().lower()
+    if db.query(User).filter(func.lower(User.email) == data.email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
     if len(data.password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
@@ -155,11 +155,8 @@ def create_client(data: CreateClient, admin: User = Depends(require_super_admin)
     slug = data.business_name.lower().replace(" ", "-") + "-" + str(uuid.uuid4())[:4]
     tenant = Tenant(id=str(uuid.uuid4()), name=data.business_name, slug=slug,
                     api_key=gen_api_key(), plan="active")
-    try:
-        tenant.monthly_rate = data.monthly_rate or 0
-        tenant.enabled_sources = ALL_SOURCES
-    except Exception:
-        pass
+    tenant.monthly_rate = data.monthly_rate or 0
+    tenant.enabled_sources = ALL_SOURCES
     db.add(tenant); db.flush()
 
     user = User(id=str(uuid.uuid4()), tenant_id=tenant.id, email=data.email,
@@ -213,34 +210,17 @@ def update_client(tenant_id: str, data: UpdateClient, admin: User = Depends(requ
     t = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Client not found")
-    if data.monthly_rate is not None:
-        try: t.monthly_rate = data.monthly_rate
-        except Exception: pass
-    if data.enabled_sources is not None:
-        try: t.enabled_sources = data.enabled_sources
-        except Exception: pass
-    if data.plan is not None:
-        t.plan = data.plan
-    if data.access_mode is not None:
-        try:
-            t.access_mode = data.access_mode
-        except Exception:
-            pass
-        # keep is_active in sync for table badge / legacy checks
-        t.is_active = (data.access_mode == "active")
-    elif data.is_active is not None:
-        t.is_active = data.is_active
-        try:
-            t.access_mode = "active" if data.is_active else "block_all"
-        except Exception:
-            pass
-    for fld in ("brand_name", "logo_url", "accent_color"):
+    for fld in ("monthly_rate", "enabled_sources", "plan", "brand_name", "logo_url", "accent_color"):
         val = getattr(data, fld)
         if val is not None:
-            try:
-                setattr(t, fld, val)
-            except Exception:
-                pass
+            setattr(t, fld, val)
+    # 4: access_mode and is_active stay in sync
+    if data.access_mode is not None:
+        t.access_mode = data.access_mode
+        t.is_active = data.access_mode == "active"
+    elif data.is_active is not None:
+        t.is_active = data.is_active
+        t.access_mode = "active" if data.is_active else "block_all"
     db.commit()
     return {"ok": True}
 
@@ -251,10 +231,11 @@ def reset_password(tenant_id: str, data: PwReset, admin: User = Depends(require_
             .order_by(User.created_at).first())
     if not user:
         raise HTTPException(status_code=404, detail="Client login not found")
-    new_pw = data.new_password or ("crm" + secrets.token_hex(3))
+    new_pw = data.new_password or secrets.token_urlsafe(12)
     if len(new_pw) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
     user.password_hash = pwd.hash(new_pw)
+    user.token_version = (user.token_version or 0) + 1
     db.commit()
     return {"email": user.email, "new_password": new_pw}
 

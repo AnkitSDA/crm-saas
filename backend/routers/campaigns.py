@@ -5,7 +5,10 @@ from pydantic import BaseModel
 from typing import Optional
 import os, json, html as _html
 import urllib.request
-
+from urllib .parse import quote
+from datetime import datetime, timedelta, timezone 
+from sqlalchemy import func
+from routing import lock_client
 from database import get_db
 from models import Tenant, User, Lead, Campaign
 from deps import require_super_admin
@@ -19,12 +22,22 @@ def _public_base() -> str:
     return os.getenv("PUBLIC_API_URL", "https://crm-saas-backend-lkg4.onrender.com").rstrip("/")
 
 
+
+
+def _unique_by_email(rows):
+    return list({l.email.strip().lower(): l for l in rows}.values())
+
+
 def _recipients_query(db: Session, tenant_id: str, status: Optional[str], source: Optional[str]):
     q = db.query(Lead).filter(
         Lead.tenant_id == tenant_id,
         Lead.email.isnot(None),
-        Lead.email != "",
+                Lead.email != "",
         Lead.unsubscribed.isnot(True),   # covers False + NULL (old rows)
+        # opt-out applies to the address, not only to one lead row
+        ~func.lower(Lead.email).in_(
+            db.query(func.lower(Lead.email)).filter(
+                Lead.tenant_id == tenant_id, Lead.unsubscribed.is_(True), Lead.email.isnot(None))),
     )
     if status:
         q = q.filter(Lead.status == status)
@@ -47,9 +60,9 @@ class SendCampaign(BaseModel):
 def preview_recipients(tenant_id: str,
                        status: Optional[str] = Query(None),
                        source: Optional[str] = Query(None),
-                       admin: User = Depends(require_super_admin),
+                                              admin: User = Depends(require_super_admin),
                        db: Session = Depends(get_db)):
-    cnt = _recipients_query(db, tenant_id, status or None, source or None).count()
+    cnt = len(_unique_by_email(_recipients_query(db, tenant_id, status or None, source or None).all()))
     return {"count": cnt}
 
 
@@ -85,9 +98,15 @@ def send_campaign(data: SendCampaign, bg: BackgroundTasks,
     sender_name  = os.getenv("BREVO_SENDER_NAME", "Brandbanalo")
     if not api_key or not sender_email:
         raise HTTPException(status_code=400,
-            detail="Email not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL in Render environment.")
+                        detail="Email not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL in Render environment.")
 
-    recips = _recipients_query(db, data.tenant_id, data.status or None, data.source or None).all()
+    lock_client(db, data.tenant_id)  # stops two parallel sends
+    # A "sending" row older than 1 hour is treated as dead (server restarted)
+    hour_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+    if db.query(Campaign.id).filter(Campaign.tenant_id == data.tenant_id, Campaign.status == "sending",
+                                    Campaign.created_at >= hour_ago).first():
+        raise HTTPException(status_code=409, detail="A campaign is already being sent for this client.")
+    recips = _unique_by_email(_recipients_query(db, data.tenant_id, data.status or None, data.source or None).all())
     if not recips:
         raise HTTPException(status_code=400,
             detail="No recipients found (leads with an email address that haven't unsubscribed).")
@@ -98,10 +117,10 @@ def send_campaign(data: SendCampaign, bg: BackgroundTasks,
              .order_by(User.created_at).first())
     reply_to = login.email if login else None
 
-    camp = Campaign(tenant_id=data.tenant_id, subject=data.subject.strip(),
+    camp = Campaign(tenant_id=data.tenant_id, subject=data.subject.strip()[:300],
                     body=data.body, recipients=len(recips),
                     sent_count=0, failed_count=0, status="sending",
-                    created_by=getattr(admin, "email", None))
+                                    created_by=getattr(admin, "email", None))
     db.add(camp); db.commit(); db.refresh(camp)
 
     payload = [{"id": l.id, "email": l.email, "name": l.name or ""} for l in recips]
@@ -111,22 +130,32 @@ def send_campaign(data: SendCampaign, bg: BackgroundTasks,
     return {"campaign_id": camp.id, "recipients": len(recips), "status": "sending"}
 
 
+
 # ---------------- public unsubscribe ----------------
+def _page(content: str) -> HTMLResponse:
+    return HTMLResponse(
+        "<html><body style='font-family:Arial,sans-serif;text-align:center;padding:60px;color:#333'>"
+        + content + "</body></html>")
+
+
+# GET only asks. Email scanners open links, so they must not change anything.
 @router.get("/unsubscribe", response_class=HTMLResponse)
+def unsubscribe_confirm(l: str = Query(...)):
+    return _page(f"<h2>Unsubscribe?</h2><form method='post' action='?l={_html.escape(quote(l))}'>"
+                 "<button type='submit'>Yes, close email</button></form>")
+
+
+@router.post("/unsubscribe", response_class=HTMLResponse)
 def unsubscribe(l: str = Query(...), db: Session = Depends(get_db)):
     lead = db.query(Lead).filter(Lead.id == l).first()
     if lead:
-        try:
-            lead.unsubscribed = True
-            db.commit()
-        except Exception:
-            db.rollback()
-    return HTMLResponse(
-        "<html><body style='font-family:Arial,sans-serif;text-align:center;padding:60px;color:#333'>"
-        "<h2>Unsubscribed ✅</h2>"
-        "<p>Aapko ab marketing emails nahi bheje jayenge.</p>"
-        "</body></html>"
-    )
+        lead.unsubscribed = True
+        if lead.email:
+            db.query(Lead).filter(Lead.tenant_id == lead.tenant_id,
+                                  func.lower(Lead.email) == lead.email.lower()).update(
+                {Lead.unsubscribed: True}, synchronize_session=False)
+        db.commit()
+    return _page("<h2>Unsubscribed ✅</h2><p>We will not send you amy more marketing emails .</p>")
 
 
 # ---------------- sending internals ----------------
@@ -169,7 +198,11 @@ def _run_send(campaign_id, api_key, sender_email, sender_name, reply_to, subject
     sent = 0
     failed = 0
     try:
-        for lead in recipients:
+        for i, lead in enumerate(recipients, 1):
+            if i % 25 == 0:  # save progress, so a restart does not lose the counts
+                db.query(Campaign).filter(Campaign.id == campaign_id).update(
+                    {"sent_count": sent, "failed_count": failed})
+                db.commit()
             try:
                 if _send_one(api_key, sender_email, sender_name, reply_to, subject, body, lead):
                     sent += 1

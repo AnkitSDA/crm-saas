@@ -5,9 +5,11 @@ from jose import jwt
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 from database import get_db
-from models import User, Tenant, gen_api_key
+from models import User, Tenant
+from sqlalchemy import func
+from security import throttle, clear
 from deps import get_current_user
-import os, uuid, time
+import os, time
 from urllib.parse import urlparse
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -23,11 +25,6 @@ if not SECRET:
 ALGO = "HS256"
 
 # Request schemas
-class RegisterRequest(BaseModel):
-    business_name: str
-    email:         str
-    password:      str
-
 class LoginRequest(BaseModel):
     email:    str
     password: str
@@ -78,62 +75,31 @@ def _enforce_domain(request: Request, user: User, db: Session) -> None:
 
 def make_token(user: User) -> str:
     payload = {
-        "sub":       str(user.id),
+        "sub": str(user.id),
         "tenant_id": str(user.tenant_id) if user.tenant_id else None,
+        "ver":       user.token_version or 0,
         "role":      user.role,
         "exp":       datetime.now(timezone.utc) + timedelta(days=7)
     }
     return jwt.encode(payload, SECRET, algorithm=ALGO)
 
-@router.post("/register")
-def register(data: RegisterRequest, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == data.email).first():
-        raise HTTPException(status_code=400, detail="Email already registered")
-
-    if len(data.password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-
-    # Create tenant with auto-generated api_key
-    slug = data.business_name.lower().replace(" ", "-") + "-" + str(uuid.uuid4())[:4]
-    tenant = Tenant(
-        id=str(uuid.uuid4()),
-        name=data.business_name,
-        slug=slug,
-        api_key=gen_api_key()
-    )
-    db.add(tenant)
-    db.flush()
-
-    user = User(
-        id=str(uuid.uuid4()),
-        tenant_id=tenant.id,
-        email=data.email,
-        password_hash=pwd.hash(data.password),
-        full_name=data.business_name,
-        role="tenant_admin"
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    db.refresh(tenant)
-
-    return {
-        "token":   make_token(user),
-        "role":    user.role,
-        "tenant":  tenant.slug,
-        "api_key": tenant.api_key,  # Show once on registration; user can also find it in Settings
-    }
 
 @router.post("/login")
 def login(data: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     t0 = time.perf_counter()
-    user = db.query(User).filter(User.email == data.email).first()
+    email = data.email.strip().lower()
+    ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
+    throttle(f"login:{ip}:{email}", 10)
+    throttle(f"login:{email}", 50)  # X-Forwarded-For can be spoofed
+    user = db.query(User).filter(func.lower(User.email) == email).first()
     t1 = time.perf_counter()
-    password_ok = bool(user) and pwd.verify(data.password, user.password_hash)
+    password_ok = bool(user) and pwd.verify(data.password, user.password_hash)   
     t2 = time.perf_counter()
     if not password_ok:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    clear(f"login:{ip}:{email}")
+    clear(f"login:{email}")
     _enforce_domain(request, user, db)
 
     # Suspended account check (agency super_admin always allowed)

@@ -187,18 +187,44 @@ def delete_all_leads(data: DeleteAllRequest, admin: User = Depends(require_tenan
     db.commit()
     return {"deleted_leads": leads, "deleted_activities": activities, "deleted_spends": spends}
 
-
 @router.post("/cleanup/duplicates")
 def cleanup_duplicates(admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
-    leads = (db.query(Lead).filter(Lead.tenant_id == tenant_id, Lead.phone.isnot(None)).order_by(Lead.created_at.desc()).all())
-    seen: set[str] = set(); deleted = 0
+    lock_client(db, tenant_id)
+    leads = (db.query(Lead).filter(Lead.tenant_id == tenant_id, Lead.phone.isnot(None))
+             .order_by(Lead.created_at, Lead.id).all())
+    groups: dict[str, list] = {}
     for lead in leads:
-        n = normalize_phone(lead.phone)
-        if not n: continue
-        if n in seen: db.delete(lead); deleted += 1
-        else: seen.add(n)
-    if deleted: db.commit()
-    return {"deleted": deleted, "kept": len(seen)}
+        raw = lead.phone.strip()
+        # Keep the country code of non-Indian numbers, so they are not merged by their last 10 digits
+        if raw.startswith("+") and not raw.startswith("+91"):
+            n = "+" + "".join(c for c in raw if c.isdigit())
+        else:
+            n = normalize_phone(raw)
+        if n:
+            groups.setdefault(n, []).append(lead)
+
+    def worked(l):
+        return (l.status == "won", l.deal_value is not None, l.status not in (None, "new"), l.follow_up_at is not None)
+
+    deleted = 0
+    for rows in groups.values():
+        keep = max(rows, key=worked)  # ties: the oldest
+        for other in rows:
+            if other is keep:
+                continue
+            for field in _LEAD_ATTRS:
+                if field not in ("id", "tenant_id", "created_at", "updated_at", "event_key", "unsubscribed", "notes"):
+                    if getattr(keep, field) in (None, "") and getattr(other, field) not in (None, ""):
+                        setattr(keep, field, getattr(other, field))
+            if other.notes and other.notes not in (keep.notes or ""):
+                keep.notes = "\n".join(x for x in (keep.notes, other.notes) if x)
+            keep.unsubscribed = bool(keep.unsubscribed or other.unsubscribed)
+            db.query(LeadActivity).filter_by(tenant_id=tenant_id, lead_id=other.id).update(
+                {LeadActivity.lead_id: keep.id}, synchronize_session=False)
+            db.delete(other)
+            deleted += 1
+    db.commit()
+    return {"deleted": deleted, "kept": len(groups)}
 
 
 # ---- Team management (tenant_admin only) ----
@@ -219,11 +245,11 @@ def add_team_member(data: TeamMemberCreate, admin: User = Depends(require_tenant
     lock_client(db, tenant_id)
     email = (data.email or "").strip().lower()
     if not email or not data.full_name.strip():
-        raise HTTPException(status_code=400, detail="Name aur email dono zaroori hain")
+        raise HTTPException(status_code=400, detail="Name and email both requires")
     if len(data.password) < 6:
-        raise HTTPException(status_code=400, detail="Password kam se kam 6 characters ka ho")
-    if db.query(User).filter(User.email == email).first():
-        raise HTTPException(status_code=400, detail="Yeh email pehle se registered hai")
+        raise HTTPException(status_code=400, detail="Password should minimum 6 charcaters")
+    if db.query(User).filter(func.lower(User.email) == email).first():
+        raise HTTPException(status_code=400, detail="This email is alreasdy registered")
     u = User(id=str(uuid.uuid4()), tenant_id=tenant_id, email=email,
              password_hash=pwd.hash(data.password), full_name=data.full_name.strip(),
              role="member", is_active=True)

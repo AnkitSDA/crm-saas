@@ -56,6 +56,12 @@ def insert_locked(db, client, lead):
     """Caller holds lock_client until commit. Replays never advance the cursor."""
     intake_allowed(client)
     lead.tenant_id = client.id
+    # Never lose a lead because a value is longer than its column
+    for column in Lead.__table__.columns:
+        size = getattr(column.type, "length", None)
+        value = getattr(lead, column.key)
+        if size and isinstance(value, str) and len(value) > size:
+            setattr(lead, column.key, value[:size])
     if lead.event_key:
         previous = db.query(Lead).filter_by(
             tenant_id=client.id, event_key=lead.event_key

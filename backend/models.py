@@ -34,6 +34,8 @@ class Tenant(Base):
     created_at = Column(DateTime, server_default=func.now())
     last_member_id = Column(String(36))
     access_mode = Column(String(20), default="active")
+    monthly_rate= Column(Float, default=0)
+    enabled_sources= Column(String(100), default="google_ads,meta_ads,website")
     brand_name      = Column(String(120))                              # 👈 ADD
     logo_url        = Column(String(500))                              # 👈 ADD
     accent_color    = Column(String(20), default="#4f46e5")        
@@ -46,6 +48,7 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     full_name     = Column(String(255))
     role          = Column(String(50), default="member")
+    token_version = Column(Integer, nullable=False, default=0,server_default="0")
     is_active     = Column(Boolean, default=True)
     created_at    = Column(DateTime, server_default=func.now())
 

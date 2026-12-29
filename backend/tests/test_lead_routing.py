@@ -52,6 +52,12 @@ if pg:
         assert c.scalar(text("SELECT name FROM leads WHERE id='old'")) == "Keep me"
         assert c.scalar(text("SELECT access_mode FROM tenants WHERE id='legacy'")) == "block_all"
 from main import app
+if pg:
+    raw = engine.raw_connection()
+    raw.driver_connection.autocommit = True
+    raw.cursor().execute((Path(__file__).resolve().parents[2] / "migrations" / "005_security_fixes.sql").read_text(encoding="utf-8"))
+    raw.driver_connection.autocommit = False
+    raw.close()
 from fastapi.testclient import TestClient
 from routers.auth import make_token
 from models import User, Tenant, Lead, MetaDelivery

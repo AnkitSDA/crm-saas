@@ -41,6 +41,8 @@ def get_current_user(
     user = db.query(User).filter(User.id == uid).first()
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="User not found")
+    if payload.get("ver",0)!=(user.token_version or 0):
+        raise HTTPException(status_code=401, detail="Session expired, login again")
 
     if user.role != "super_admin":
         from models import Tenant
