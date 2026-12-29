@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon, ic } from "@/components/icons";
 
@@ -22,8 +22,12 @@ export default function AppShell({
   const current = active || pathname || "";
   // If the client logo cannot load, fall back to a letter tile instead of an empty gap
   const [logoFailed, setLogoFailed] = useState(false);
-  useEffect(() => { setLogoFailed(false); }, [brand.logo]);
+const [previousLogo, setPreviousLogo] = useState(brand.logo);
 
+if (brand.logo !== previousLogo) {
+  setPreviousLogo(brand.logo);
+  setLogoFailed(false);
+}
   const nav = [
     { label: "Dashboard", path: "/dashboard", icon: ic.dashboard },
     { label: "Leads", path: "/leads", icon: ic.leads },

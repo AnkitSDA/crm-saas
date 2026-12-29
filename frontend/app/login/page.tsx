@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ export default function LoginPage() {
   useEffect(() => {
     api.get("/health/db").catch(() => {});
     router.prefetch("/dashboard");
-  }, []);
+  }, [router]);
 
   async function handleLogin(e?: React.FormEvent) {
     e?.preventDefault();
@@ -55,8 +56,7 @@ export default function LoginPage() {
 
         {/* Logo */}
         <div className="relative">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image unoptimized width={224} height={56}
             src="/brandbanalo-logo-white.webp"
             alt="Brandbanalo"
             className="h-14 w-auto"
@@ -102,8 +102,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm space-y-8">
           {/* Mobile logo */}
           <div className="lg:hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image unoptimized width={192} height={48}
               src="/brandbanalo-logo-black.webp"
               alt="Brandbanalo"
               className="h-12 w-auto"

@@ -1,10 +1,59 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import useClientAdmin from "@/lib/useClientAdmin";
 import AppShell from "@/components/AppShell";
 import ReminderPopup from "@/components/ReminderPopup";
+
+type Brand = {
+  name: string;
+  logo: string;
+  color: string;
+};
+
+function subscribe(notify: () => void) {
+  window.addEventListener("storage", notify);
+
+  return () => {
+    window.removeEventListener("storage", notify);
+  };
+}
+
+function useCache<T>(key: string) {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        const token = localStorage.getItem("token");
+        const role = localStorage.getItem("role");
+
+        if (
+          !token ||
+          role === "super_admin" ||
+          (key === "teamCache" && role === "member")
+        ) return null;
+
+        return key === "brandCache"
+          ? localStorage.getItem(key)
+          : sessionStorage.getItem(
+              key + ":" + token.slice(-16)
+            );
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+
+  return useMemo(() => {
+    try {
+      return raw ? JSON.parse(raw) as T : null;
+    } catch {
+      return null;
+    }
+  }, [raw]);
+}
 
 interface Lead {
   id: string; name: string | null; source: string; status: string;
@@ -219,33 +268,51 @@ export default function DashboardPage() {
   const [roasOpen, setRoasOpen] = useState(false);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [showReminderPopup, setShowReminderPopup] = useState(false);
-  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
+
+  const cachedBrand = useCache<Brand>("brandCache");
+
+  const [liveBrand, setBrand] =
+    useState<Brand | null>(null);
+
+  const brand = liveBrand ?? cachedBrand ?? {
+    name: "",
+    logo: "",
+    color: "#111827"
+  };
+
   const [range, setRange] = useState<RangeSel>(() => {
     const n = new Date();
     return { start: new Date(n.getFullYear(), n.getMonth(), 1), end: new Date(n.getFullYear(), n.getMonth() + 1, 1), label: "This Month" };
   });
 
-  function loadLeads() {
+  const loadLeads = useCallback((signal?: AbortSignal) => {
     const len = range.end.getTime() - range.start.getTime();
     const from = new Date(range.start.getTime() - len); // previous period start
     return api
-      .get("/leads/", { params: { limit: 5000, start: from.toISOString(), end: range.end.toISOString() } })
+      .get("/leads/", { signal, params: { limit: 5000, start: from.toISOString(), end: range.end.toISOString() } })
       .then((r) => {
+        if (signal?.aborted) return;
         const items = r.data.items || [];
         setLeads(items);
 
       });
-  }
-  function loadSpends() {
+  }, [range]);
+  function loadSpends(signal?: AbortSignal) {
     if (localStorage.getItem("role") === "member") return Promise.resolve();
-    return api.get("/leads/spends").then((r) => {
+
+    return api.get("/leads/spends", { signal }).then((r) => {
+      if (signal?.aborted) return;
+
       const data = r.data || [];
       setSpends(data);
 
     }).catch(() => {});
   }
-  function loadTenant() {
-    return api.get("/tenant/me").then((r) => {
+
+  function loadTenant(signal: AbortSignal) {
+    return api.get("/tenant/me", { signal }).then((r) => {
+      if (signal.aborted) return;
+
       const b = {
         name: r.data.brand_name || r.data.name || "",
         logo: r.data.logo_url || "",
@@ -255,8 +322,11 @@ export default function DashboardPage() {
       try { localStorage.setItem("brandCache", JSON.stringify(b)); } catch {}
     }).catch(() => {});
   }
-  function loadReminders() {
-    return api.get("/leads/reminders/list").then((r) => {
+
+  function loadReminders(signal: AbortSignal) {
+    return api.get("/leads/reminders/list", { signal }).then((r) => {
+      if (signal.aborted) return;
+
       const items: Reminder[] = r.data.items || [];
       setReminders(items);
       // Popup sirf ek baar per session (login ke baad). Refresh/navigate pe dubara nahi.
@@ -267,22 +337,78 @@ export default function DashboardPage() {
     }).catch(() => {});
   }
 
-  useEffect(() => {
-    if (!loading) loadLeads().catch(() => {});
-  }, [range]);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) { router.push("/login"); return; }
-    if (localStorage.getItem("role") === "super_admin") { router.push("/agency"); return; }
-    try {
-      const cached = localStorage.getItem("brandCache");
-      if (cached) setBrand(JSON.parse(cached));
-    } catch {}
-    loadTenant();
-    loadReminders();
-    Promise.all([loadLeads(), loadSpends()]).catch(() => router.push("/login")).finally(() => { setLoading(false); setTimeout(() => setReady(true), 60); });
-  }, []);
+
+    if (!localStorage.getItem("token")) {
+      router.push("/login");
+      return;
+    }
+
+    if (localStorage.getItem("role") === "super_admin") {
+      router.push("/agency");
+      return;
+    }
+
+    const controller = new AbortController();
+
+    void loadTenant(controller.signal);
+    void loadReminders(controller.signal);
+
+    return () => controller.abort();
+
+  }, [router]);
+
+  const firstLoad = useRef(true);
+
+  useEffect(() => {
+
+    if (
+      !localStorage.getItem("token") ||
+      localStorage.getItem("role") === "super_admin"
+    ) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    const initial = firstLoad.current;
+    const requests = [loadLeads(signal)];
+
+    if (initial) {
+      requests.push(loadSpends(signal));
+    }
+
+    Promise.all(requests)
+      .catch(() => {
+        if (initial && !signal.aborted) {
+          router.push("/login");
+        }
+      })
+      .finally(() => {
+
+        if (!initial || signal.aborted) return;
+
+        firstLoad.current = false;
+        setLoading(false);
+
+      });
+
+    return () => controller.abort();
+
+  }, [loadLeads, router]);
+
+  useEffect(() => {
+
+    if (loading) return;
+
+    const timer = setTimeout(() => {
+      setReady(true);
+    }, 60);
+
+    return () => clearTimeout(timer);
+
+  }, [loading]);
+
 
   if (loading) {
     // Show the app shell right away with placeholders instead of a blank screen
@@ -320,7 +446,7 @@ export default function DashboardPage() {
   { let d = new Date(range.start.getFullYear(), range.start.getMonth(), 1); const last = new Date(range.end.getTime() - 1);
     let g = 0; while (d <= last && g < 400) { monthsSet.add(mKey(d)); d = new Date(d.getFullYear(), d.getMonth() + 1, 1); g++; } }
 
-  let trendRaw: string[] = [];
+  const trendRaw: string[] = [];
   const todayMid = startOfDay(new Date());
   const stop = range.end < addDays(todayMid, 1) ? range.end : addDays(todayMid, 1);
   let dd = new Date(range.start); let guard = 0;
@@ -342,7 +468,6 @@ export default function DashboardPage() {
   const openLeads = filtered.filter((l) => l.status === "new" || l.status === "contacted" || l.status === "qualified").length;
   const avgWonDeal = won > 0 ? revenue / won : 0;
   const pipelineValue = avgWonDeal > 0 ? avgWonDeal * openLeads : 0;
-  const adSpend = spends.filter((s) => monthsSet.has(s.month) && (sourceFilter ? s.source === sourceFilter : true)).reduce((sum, s) => sum + (s.amount || 0), 0);
 
   const roasOrder = ["google_ads", "meta_ads", "website", "manual"];
   const presentSources = roasOrder.filter((s) => periodLeads.some((l) => l.source === s));
@@ -393,11 +518,18 @@ export default function DashboardPage() {
 
   const R = 68, C = 2 * Math.PI * R, GAP = sourceData.length > 1 ? 4 : 0;
   let cumulative = 0;
-  const donutSegments = sourceData.map((s) => {
+
+  const donutSegments = [];
+
+  for (const s of sourceData) {
+
     const frac = sourceTotal > 0 ? s.count / sourceTotal : 0;
     const seg = { ...s, frac, dash: Math.max(0, frac * C - GAP), offset: -cumulative * C };
-    cumulative += frac; return seg;
-  });
+
+    donutSegments.push(seg);
+    cumulative += frac;
+  }
+
 
   const W = 660, H = 230, PADX = 30, PADY = 24;
   const pts = trend.map((t, i) => {
@@ -690,7 +822,7 @@ function RoasModal({ spends, wonLeads, onClose, onSpendSaved, onDealSaved }: {
 
           <div>
             <h3 className="text-[13px] font-semibold text-zinc-700 mb-2">Won Deals — Order Value (this period)</h3>
-            {wonLeads.length === 0 ? <p className="text-xs text-zinc-400">No "won" leads in the selected period. Mark leads as Won on the Leads page first.</p> : (
+            {wonLeads.length === 0 ? <p className="text-xs text-zinc-400">No &quot;won&quot; leads in the selected period. Mark leads as Won on the Leads page first.</p> : (
               <div className="space-y-1.5 max-h-56 overflow-y-auto">
                 {wonLeads.map((l) => (
                   <div key={l.id} className="flex items-center justify-between gap-2 text-[13px] bg-zinc-50 rounded px-3 py-1.5">

@@ -1,10 +1,73 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import AppShell from "@/components/AppShell";
 import { Icon, ic, initials } from "@/components/icons";
+
+function errorText(error: unknown, fallback: string) {
+  const detail = (
+    error as {
+      response?: {
+        data?: { detail?: unknown }
+      }
+    } | null
+  )?.response?.data?.detail;
+
+  return typeof detail === "string" && detail.trim()
+    ? detail
+    : fallback;
+}
+
+type Brand = {
+  name: string;
+  logo: string;
+  color: string;
+};
+
+function subscribe(notify: () => void) {
+  window.addEventListener("storage", notify);
+
+  return () => {
+    window.removeEventListener("storage", notify);
+  };
+}
+
+function useCache<T>(key: string) {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        const token = localStorage.getItem("token");
+        const role = localStorage.getItem("role");
+
+        if (
+          !token ||
+          role === "super_admin" ||
+          (key === "teamCache" && role === "member")
+        ) return null;
+
+        return key === "brandCache"
+          ? localStorage.getItem(key)
+          : sessionStorage.getItem(
+              key + ":" + token.slice(-16)
+            );
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+
+  return useMemo(() => {
+    try {
+      return raw ? JSON.parse(raw) as T : null;
+    } catch {
+      return null;
+    }
+  }, [raw]);
+}
 
 interface Member {
   id: string;
@@ -42,9 +105,32 @@ function randomPassword() {
 
 export default function TeamPage() {
   const router = useRouter();
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
+
+  const cachedMembers =
+    useCache<Member[]>("teamCache");
+
+  const [liveMembers, setMembers] =
+    useState<Member[] | null>(null);
+
+  const members = liveMembers ??
+    (Array.isArray(cachedMembers) ? cachedMembers : []);
+
+  const loading =
+    liveMembers === null &&
+    !Array.isArray(cachedMembers);
+
+
+  const cachedBrand = useCache<Brand>("brandCache");
+
+  const [liveBrand, setBrand] =
+    useState<Brand | null>(null);
+
+  const brand = liveBrand ?? cachedBrand ?? {
+    name: "",
+    logo: "",
+    color: "#111827"
+  };
+
 
   const [distributing, setDistributing] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
@@ -55,11 +141,11 @@ export default function TeamPage() {
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<{ name: string; email: string; pass: string } | null>(null);
 
-  // Per-login cache so the page can paint instantly while fresh data loads
-  const cacheKey = () => "teamCache:" + (localStorage.getItem("token") || "").slice(-16);
 
-  function loadTenant() {
-    return api.get("/tenant/me").then((r) => {
+  function loadTenant(signal: AbortSignal) {
+    return api.get("/tenant/me", { signal }).then((r) => {
+      if (signal.aborted) return;
+
       const b = {
         name: r.data.brand_name || r.data.name || "",
         logo: r.data.logo_url || "",
@@ -69,13 +155,34 @@ export default function TeamPage() {
       try { localStorage.setItem("brandCache", JSON.stringify(b)); } catch {}
     }).catch(() => {});
   }
-  function loadTeam() {
-    return api.get("/leads/team").then((r) => {
-      const data = r.data || [];
-      setMembers(data);
-      try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch {}
-    });
-  }
+
+  const loadTeam = useCallback((signal?: AbortSignal) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) return Promise.resolve();
+
+    return api.get<Member[]>("/leads/team", { signal })
+      .then((r) => {
+
+        if (
+          signal?.aborted ||
+          localStorage.getItem("token") !== token
+        ) return;
+
+        const data = r.data || [];
+
+        setMembers(data);
+
+        try {
+          sessionStorage.setItem(
+            "teamCache:" + token.slice(-16),
+            JSON.stringify(data)
+          );
+        } catch {}
+      });
+
+  }, []);
+
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -84,16 +191,20 @@ export default function TeamPage() {
     if (role === "super_admin") { router.push("/agency"); return; }
     // staff (member) cannot manage team — send them to dashboard
     if (role === "member") { router.push("/dashboard"); return; }
-    // Paint from cache first (if any), then refresh both requests in parallel
-    try {
-      const b = localStorage.getItem("brandCache");
-      if (b) setBrand(JSON.parse(b));
-      const c = sessionStorage.getItem(cacheKey());
-      if (c) { setMembers(JSON.parse(c)); setLoading(false); }
-    } catch {}
-    loadTenant();
-    loadTeam().catch(() => router.push("/dashboard")).finally(() => setLoading(false));
-  }, []);
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    void loadTenant(signal);
+
+    void loadTeam(signal).catch(() => {
+      if (!signal.aborted) router.push("/dashboard");
+    });
+
+    return () => controller.abort();
+
+  }, [router, loadTeam]);
+
 
   async function distribute() {
     if (!confirm("Assign up to 1,000 open, unassigned leads to active staff in turn? Existing owners and closed leads will stay unchanged.")) return;
@@ -122,22 +233,22 @@ export default function TeamPage() {
       setFName(""); setFEmail(""); setFPass("");
       toast.success("Team member added");
       loadTeam();
-    } catch (e: any) {
-      toast.error(e?.response?.data?.detail || "Add failed");
+    } catch (e: unknown) {
+      toast.error(errorText(e, "Add failed"));
     } finally { setSaving(false); }
   }
 
   async function removeMember(id: string, name: string | null) {
     if (!confirm(`Remove ${name || "this member"} from the team? Their leads will become unassigned and remain visible to admins.`)) return;
     const previous = members;
-    setMembers((list) => list.filter((m) => m.id !== id)); // instant UI, rolled back on failure
+    setMembers((list) => (list ?? members).filter((m) => m.id !== id)); // instant UI, rolled back on failure
     try {
       await api.delete(`/leads/team/${id}`);
       toast.success("Member removed");
       loadTeam().catch(() => {});
-    } catch (e: any) {
+    } catch (e: unknown) {
       setMembers(previous);
-      toast.error(e?.response?.data?.detail || "Remove failed");
+      toast.error(errorText(e, "Remove failed"));
     }
   }
 

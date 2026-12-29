@@ -1,11 +1,75 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import useClientAdmin from "@/lib/useClientAdmin";
 import AppShell from "@/components/AppShell";
 import { Icon, ic } from "@/components/icons";
+
+function errorText(error: unknown, fallback: string) {
+  const detail = (
+    error as {
+      response?: {
+        data?: { detail?: unknown }
+      }
+    } | null
+  )?.response?.data?.detail;
+
+  return typeof detail === "string" && detail.trim()
+    ? detail
+    : fallback;
+}
+
+type Brand = {
+  name: string;
+  logo: string;
+  color: string;
+};
+
+function subscribe(notify: () => void) {
+  window.addEventListener("storage", notify);
+
+  return () => {
+    window.removeEventListener("storage", notify);
+  };
+}
+
+function useCache<T>(key: string) {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        const token = localStorage.getItem("token");
+        const role = localStorage.getItem("role");
+
+        if (
+          !token ||
+          role === "super_admin" ||
+          (key === "teamCache" && role === "member")
+        ) return null;
+
+        return key === "brandCache"
+          ? localStorage.getItem(key)
+          : sessionStorage.getItem(
+              key + ":" + token.slice(-16)
+            );
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+
+  return useMemo(() => {
+    try {
+      return raw ? JSON.parse(raw) as T : null;
+    } catch {
+      return null;
+    }
+  }, [raw]);
+}
 
 interface Tenant {
   id: string;
@@ -41,7 +105,15 @@ function SectionCard({ icon, title, desc, children, tone = "default" }: {
 export default function SettingsPage() {
   const router = useRouter();
   const isAdmin = useClientAdmin();
-  const [tenant, setTenant] = useState<Tenant | null>(null);
+
+  const cachedTenant =
+    useCache<Tenant>("settingsCache");
+
+  const [liveTenant, setTenant] =
+    useState<Tenant | null>(null);
+
+  const tenant = liveTenant ?? cachedTenant;
+
   const [loading, setLoading] = useState(true);
   const [revealKey, setRevealKey] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -50,28 +122,40 @@ export default function SettingsPage() {
   const [wipeText, setWipeText] = useState("");
   const [wipeSpends, setWipeSpends] = useState(false);
   const [wiping, setWiping] = useState(false);
-  const [brand, setBrand] = useState<{ name: string; logo: string; color: string }>({ name: "", logo: "", color: "#111827" });
+
+  const cachedBrand = useCache<Brand>("brandCache");
+
+  const [liveBrand, setBrand] =
+    useState<Brand | null>(null);
+
+  const brand = liveBrand ?? cachedBrand ?? {
+    name: "",
+    logo: "",
+    color: "#111827"
+  };
+
 
   const webhookUrl =
     (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000") + "/webhooks/form";
 
-  // Cache key is tied to the current login. The API key is never cached.
-  const cacheKey = () => "settingsCache:" + (localStorage.getItem("token") || "").slice(-16);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
     if (!token) { router.push("/login"); return; }
     if (localStorage.getItem("role") === "super_admin") { router.push("/agency"); return; }
-    // Paint from the last visit first, then refresh in the background
-    try {
-      const b = localStorage.getItem("brandCache");
-      if (b) setBrand(JSON.parse(b));
-      const c = sessionStorage.getItem(cacheKey());
-      if (c) setTenant(JSON.parse(c));
-    } catch {}
-    api
-      .get("/tenant/me")
+
+    const key = "settingsCache:" + token.slice(-16);
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    api.get<Tenant>("/tenant/me", { signal })
       .then((r) => {
+        if (
+          signal.aborted ||
+          localStorage.getItem("token") !== token
+        ) return;
+
         setTenant(r.data);
         const b = {
           name: r.data.brand_name || r.data.name || "",
@@ -83,15 +167,23 @@ export default function SettingsPage() {
           localStorage.setItem("brandCache", JSON.stringify(b));
           const safe = { ...r.data };
           delete safe.api_key;
-          sessionStorage.setItem(cacheKey(), JSON.stringify(safe));
+          sessionStorage.setItem(key, JSON.stringify(safe));
         } catch {}
       })
       .catch((e) => {
+        if (signal.aborted) return;
         if (e?.response?.status === 401) router.push("/login");
         else toast.error("Could not load settings. Please refresh the page.");
       })
-      .finally(() => setLoading(false));
-  }, []);
+
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+
+  }, [router]);
+
 
   async function regenerate() {
     if (!confirm("Regenerate API key? Your WordPress integration will stop working until you update the key there."))
@@ -108,8 +200,9 @@ export default function SettingsPage() {
     }
   }
 
+
   async function cleanupDuplicates() {
-    if (!confirm("Scan all leads for duplicates (same phone number) and delete older copies?\n\nThis keeps the newest version of each lead and cannot be undone."))
+    if (!confirm("Scan all leads for duplicates (same phone number) and merge them?\n\nThe most worked lead is kept, notes move to it, other copies are deleted. This cannot be undone."))
       return;
     setCleaningDuplicates(true);
     try {
@@ -143,8 +236,8 @@ export default function SettingsPage() {
           .forEach((k) => sessionStorage.removeItem(k));
       } catch {}
       setShowWipe(false); setWipeText(""); setWipeSpends(false);
-    } catch (e: any) {
-      toast.error(e?.response?.data?.detail || "Could not delete leads. Please try again.");
+    } catch (e: unknown) {
+      toast.error(errorText(e, "Could not delete leads. Please try again."));
     } finally {
       setWiping(false);
     }
@@ -200,9 +293,8 @@ export default function SettingsPage() {
         <SectionCard icon={ic.building} title="Business" desc="Your workspace details">
           <div className="flex items-center gap-4 mb-5">
             {brand.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={brand.logo} alt="" className="h-14 w-14 rounded-xl object-cover border border-zinc-200 bg-white"
-                onError={(e: any) => { e.target.style.display = "none"; }} />
+              <Image key={brand.logo} unoptimized width={56} height={56} src={brand.logo} alt="" className="h-14 w-14 rounded-xl object-cover border border-zinc-200 bg-white"
+                onError={(e) => { e.currentTarget.style.display = "none"; }} />
             ) : (
               <div className="h-14 w-14 rounded-xl bg-primary text-white flex items-center justify-center text-xl font-bold">
                 {(tenant.name || "C").charAt(0).toUpperCase()}
@@ -277,12 +369,12 @@ export default function SettingsPage() {
         {isAdmin && (
           <SectionCard icon={ic.sparkle} title="Lead Cleanup" desc="Remove duplicate leads that share a phone number">
             <p className="text-[13px] text-zinc-600">
-              Find leads with the same phone number and keep only the newest one. Useful when users accidentally submit a form twice.
+              Merge duplicate leads that have the same phone number.
             </p>
             <div className="mt-3 bg-amber-50 border border-amber-200 rounded-lg p-3.5 text-[12px] text-amber-900 leading-relaxed">
               <strong>How it works:</strong> Phones are matched after normalizing (so{" "}
               <code className="bg-amber-100 px-1 rounded">9711110147</code>, <code className="bg-amber-100 px-1 rounded">09711110147</code> and{" "}
-              <code className="bg-amber-100 px-1 rounded">+91 9711 110147</code> are treated as the same number). The newest submission is kept, older ones are deleted permanently.
+              <code className="bg-amber-100 px-1 rounded">+91 9711 110147</code> are treated as the same number). Notes move to the retained lead. The other copies are deleted permanently.
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button

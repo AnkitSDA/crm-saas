@@ -1,9 +1,80 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import ClientForms from "@/components/ClientForms";
+import Image from "next/image";
+function errorText(error: unknown, fallback: string) {
+  const detail = (
+    error as {
+      response?: {
+        data?: { detail?: unknown }
+      }
+    } | null
+  )?.response?.data?.detail;
+
+  return typeof detail === "string" && detail.trim()
+    ? detail
+    : fallback;
+}
+
+
+interface ClientDetail {
+  name: string;
+  api_key: string;
+  login_email?: string | null;
+  access_mode: string;
+  paid_this_month: boolean;
+  current_period: string;
+
+  branding?: {
+    brand_name?: string | null;
+  } | null;
+
+  sources: {
+    source: string;
+    leads: number;
+    won: number;
+  }[];
+}
+
+interface AgencyLead {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  source: string;
+  status: string;
+  deal_value?: number | null;
+  form_label?: string | null;
+  answers?: Record<string, unknown> | null;
+}
+
+type CreatedClient = {
+  login_email: string;
+  password: string;
+  api_key: string;
+};
+
+interface Campaign {
+  id: string;
+  subject: string;
+  sent_count: number;
+  recipients: number;
+  failed_count: number;
+  status: string;
+  created_at?: string | null;
+}
+
+interface Payment {
+  id: string;
+  period: string;
+  amount: number;
+  method?: string | null;
+  note?: string | null;
+  paid_at?: string | null;
+}
+
 
 interface ClientRow {
   id: string; name: string; slug: string; plan: string;
@@ -68,9 +139,12 @@ export default function AgencyDashboard() {
   const [totals, setTotals] = useState<Totals | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<any>(null);
-  const [leads, setLeads] = useState<any[]>([]);
-  const [created, setCreated] = useState<any>(null);
+  // Which client is open right now; late responses for another client are ignored
+  const openRef = useRef<string | null>(null);
+
+  const [detail, setDetail] = useState<ClientDetail | null>(null);
+  const [leads, setLeads] = useState<AgencyLead[]>([]);
+  const [created, setCreated] = useState<CreatedClient | null>(null);
   const [tab, setTab] = useState<"manage" | "forms" | "leads" | "email" | "billing">("manage");
 
   // editable settings (for open client)
@@ -85,10 +159,10 @@ export default function AgencyDashboard() {
   const [campStatus, setCampStatus] = useState("");
   const [campRecipients, setCampRecipients] = useState<number | null>(null);
   const [campSending, setCampSending] = useState(false);
-  const [pastCampaigns, setPastCampaigns] = useState<any[]>([]);
+  const [pastCampaigns, setPastCampaigns] = useState<Campaign[]>([]);
 
   // billing state
-  const [payments, setPayments] = useState<any[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [payAmount, setPayAmount] = useState("");
   const [payMethod, setPayMethod] = useState("UPI");
   const [payNote, setPayNote] = useState("");
@@ -107,7 +181,7 @@ export default function AgencyDashboard() {
     if (!token) { router.push("/login"); return; }
     if (role !== "super_admin") { router.push("/dashboard"); return; }
     load();
-  }, []);
+  }, [router]);
 
   async function load() {
     setLoading(true);
@@ -124,14 +198,15 @@ export default function AgencyDashboard() {
     setPayments([]); setPayAmount(""); setPayNote(""); setPayMethod("UPI");
   }
 
+  
   async function openClient(id: string) {
-    if (openId === id) { setOpenId(null); resetOpenState(); return; }
-    setOpenId(id); resetOpenState(); setTab("manage");
+    if (openId === id) { openRef.current = null; setOpenId(null); resetOpenState(); return; }
+    openRef.current = id; setOpenId(id); resetOpenState(); setTab("manage");
     try {
       const r = await api.get(`/admin/clients/${id}`);
+      if (openRef.current !== id) return;
       setDetail(r.data);
-      setERate(String(r.data.monthly_rate || 0));
-      setEPlan(r.data.plan || "");
+      setERate(String(r.data.monthly_rate || 0));    setEPlan(r.data.plan || "");
       setEMode(r.data.access_mode || (r.data.is_active ? "active" : "block_all"));
       setESources((r.data.enabled_sources || "").split(",").filter(Boolean));
       const b = r.data.branding || {};
@@ -142,8 +217,9 @@ export default function AgencyDashboard() {
     } catch { toast.error("Failed to load client"); }
   }
 
+  
   async function loadLeads(id: string) {
-    try { const r = await api.get(`/admin/clients/${id}/leads?limit=200`); setLeads(r.data); }
+    try { const r = await api.get(`/admin/clients/${id}/leads?limit=200`); if (openRef.current === id) setLeads(r.data); }
     catch { toast.error("Failed to load leads"); }
   }
 
@@ -152,8 +228,9 @@ export default function AgencyDashboard() {
       const q = campStatus ? `&status=${campStatus}` : "";
       const [rec, list] = await Promise.all([
         api.get(`/admin/campaigns/recipients?tenant_id=${id}${q}`),
-        api.get(`/admin/campaigns?tenant_id=${id}`),
+                api.get(`/admin/campaigns?tenant_id=${id}`),
       ]);
+      if (openRef.current !== id) return;
       setCampRecipients(rec.data.count);
       setPastCampaigns(list.data);
     } catch { /* ignore */ }
@@ -161,11 +238,12 @@ export default function AgencyDashboard() {
 
   async function refreshRecipients(id: string, status: string) {
     try {
-      const q = status ? `&status=${status}` : "";
+            const q = status ? `&status=${status}` : "";
       const rec = await api.get(`/admin/campaigns/recipients?tenant_id=${id}${q}`);
-      setCampRecipients(rec.data.count);
+      if (openRef.current === id) setCampRecipients(rec.data.count);
     } catch { /* ignore */ }
   }
+  
 
   async function sendCampaign(id: string) {
     if (!campSubject.trim() || !campBody.trim()) { toast.error("Subject aur message dono likho"); return; }
@@ -178,19 +256,19 @@ export default function AgencyDashboard() {
       toast.success(`Bhej rahe hain ${r.data.recipients} leads ko… (background mein)`);
       setCampSubject(""); setCampBody("");
       setTimeout(() => loadCampaignMeta(id), 2000);
-    } catch (e: any) {
-      toast.error(e?.response?.data?.detail || "Send failed");
+    } catch (e: unknown) {
+      toast.error(errorText(e, "Send failed"));
     } finally { setCampSending(false); }
   }
 
   // ---- billing ----
   async function loadBilling(id: string) {
-    try { const r = await api.get(`/admin/clients/${id}/payments`); setPayments(r.data); }
+    try { const r = await api.get(`/admin/clients/${id}/payments`); if (openRef.current === id) setPayments(r.data); }
     catch { toast.error("Failed to load payments"); }
   }
 
   async function refreshDetail(id: string) {
-    try { const r = await api.get(`/admin/clients/${id}`); setDetail(r.data); } catch { /* ignore */ }
+    try { const r = await api.get(`/admin/clients/${id}`); if (openRef.current === id) setDetail(r.data); } catch { /* ignore */ }
   }
 
   async function markPaid(id: string) {
@@ -204,7 +282,7 @@ export default function AgencyDashboard() {
       toast.success("Paid mark ho gaya — client ACTIVE");
       setPayNote("");
       await loadBilling(id); await refreshDetail(id); load();
-    } catch (e: any) { toast.error(e?.response?.data?.detail || "Failed"); }
+    } catch (e: unknown) { toast.error(errorText(e, "Failed")); }
     finally { setPayBusy(false); }
   }
 
@@ -218,7 +296,7 @@ export default function AgencyDashboard() {
       await api.post(`/admin/clients/${id}/mark-unpaid`, { mode });
       toast.success(mode === "block_all" ? "Fully blocked" : "Leads blocked (unpaid)");
       await refreshDetail(id); load();
-    } catch (e: any) { toast.error(e?.response?.data?.detail || "Failed"); }
+    } catch (e: unknown) { toast.error(errorText(e, "Failed")); }
     finally { setPayBusy(false); }
   }
 
@@ -248,12 +326,13 @@ export default function AgencyDashboard() {
     if (!confirm("Reset this client's password? Purana password band ho jayega.")) return;
     try {
       const r = await api.post(`/admin/clients/${id}/reset-password`, {});
+      if (openRef.current !== id) return;
       setSavedPw(r.data.new_password);
       toast.success("Password reset — naya password niche dikh raha hai");
     } catch { toast.error("Reset failed"); }
   }
 
-  async function updateLead(leadId: string, patch: any) {
+  async function updateLead(leadId: string, patch: { status: string } | { deal_value: number }) {
     try { await api.patch(`/admin/leads/${leadId}`, patch); }
     catch { toast.error("Update failed"); }
   }
@@ -263,11 +342,11 @@ export default function AgencyDashboard() {
     if (typed === null) return;
     if (typed.trim() !== name.trim()) { toast.error("Naam match nahi hua — delete cancel"); return; }
     try {
-      const r = await api.delete(`/admin/clients/${id}`);
+          const r = await api.delete(`/admin/clients/${id}`);
       toast.success(`Deleted (${r.data.deleted_leads} leads removed)`);
-      setOpenId(null); setDetail(null); load();
-    } catch (e: any) {
-      toast.error(e?.response?.data?.detail || "Delete failed");
+      openRef.current = null; setOpenId(null); setDetail(null); load();
+    } catch (e: unknown) {
+      toast.error(errorText(e, "Delete failed"));
     }
   }
 
@@ -281,7 +360,7 @@ export default function AgencyDashboard() {
       setCreated({ ...r.data, password: pw });
       setBn(""); setEm(""); setPw(""); setRate("3500");
       toast.success("Client created!"); load();
-    } catch (e: any) { toast.error(e?.response?.data?.detail || "Failed to create client"); }
+    } catch (e: unknown) { toast.error(errorText(e, "Failed to create client")); }
     finally { setSaving(false); }
   }
 
@@ -364,7 +443,7 @@ export default function AgencyDashboard() {
                   <tr><td colSpan={10} className="px-4 py-10 text-center text-zinc-400">
                     No clients yet. Click “+ Add Client”.</td></tr>)}
                 {clients.map((c) => (
-                  <>
+                  <Fragment key={c.id}>
                     <tr key={c.id} className={`border-t border-zinc-100 transition ${openId === c.id ? "bg-indigo-50/40" : "hover:bg-zinc-50"}`}>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
@@ -425,7 +504,7 @@ export default function AgencyDashboard() {
                                   <div className="rounded-xl bg-gradient-to-r from-[#1b2431] to-[#2b3a4f] px-4 py-3 flex flex-wrap items-center gap-3">
                                     <div className="w-10 h-10 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
                                       {eLogo
-                                        ? <img src={eLogo} alt="" className="w-full h-full object-cover" onError={(ev:any)=>{ev.target.style.display='none';}} />
+                                        ? <Image key={eLogo} unoptimized width={40} height={40} src={eLogo} alt="" className="w-full h-full object-cover" onError={(ev) => { ev.currentTarget.style.display='none';}} />
                                         : <span className="text-[12px] font-semibold text-zinc-200">{(c.name || "?").slice(0,2).toUpperCase()}</span>}
                                     </div>
                                     <div className="min-w-0">
@@ -498,7 +577,7 @@ export default function AgencyDashboard() {
                                             <p className="text-[12px] text-zinc-400">Abhi koi lead nahi aayi.</p>
                                           ) : (
                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                              {detail.sources.map((s: any) => (
+                                              {detail.sources.map((s) => (
                                                 <div key={s.source} className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 border-l-[3px]" style={{ borderLeftColor: srcColor(s.source) }}>
                                                   <div className="text-[10px] uppercase tracking-wide text-zinc-400 capitalize truncate">{s.source.replace("_", " ")}</div>
                                                   <div className="text-[17px] font-semibold text-zinc-800 tabular-nums leading-tight">{s.leads}</div>
@@ -604,7 +683,7 @@ export default function AgencyDashboard() {
                                         <div className="rounded-lg bg-[#0b0b0c] p-3">
                                           <div className="flex items-center gap-2.5 pb-2.5 border-b border-white/10">
                                             {eLogo
-                                              ? <img src={eLogo} alt="" className="h-7 w-7 rounded object-cover shrink-0" onError={(ev:any)=>{ev.target.style.display='none';}} />
+                                              ? <Image key={eLogo} unoptimized width={28} height={28} src={eLogo} alt="" className="h-7 w-7 rounded object-cover shrink-0" onError={(ev) => { ev.currentTarget.style.display='none';}} />
                                               : <span className="h-7 w-7 rounded bg-white/10 shrink-0" />}
                                             <span className="text-[13px] font-semibold text-white truncate">{eBrand || c.name}</span>
                                           </div>
@@ -820,7 +899,7 @@ export default function AgencyDashboard() {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

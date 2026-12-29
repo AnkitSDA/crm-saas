@@ -38,12 +38,29 @@ export default function ClientForms({ client, name }: { client: string; name: st
   const [rows, setRows] = useState<Entry[] | null>(null);
   const [draft, setDraft] = useState<Entry | null>(null);
   const [busy, setBusy] = useState(false);
-  const reload = useCallback(async () => {
-    try { setRows((await api.get(url)).data); }
-    catch { toast.error("Could not load the forms for this client."); }
-  }, [url]);
-  useEffect(() => { void reload(); }, [reload]);
+ const reload = useCallback((signal?: AbortSignal) => {
+  return api.get<Entry[]>(url, { signal })
+    .then(({ data }) => {
+      if (!signal?.aborted) {
+        setRows(data);
+      }
+    })
+    .catch(() => {
+      if (!signal?.aborted) {
+        toast.error("Could not load the forms for this client.");
+      }
+    });
+}, [url]);
 
+useEffect(() => {
+  const controller = new AbortController();
+
+  void reload(controller.signal);
+
+  return () => {
+    controller.abort();
+  };
+}, [reload]);
   async function save(row: Entry) {
     if (!row.label.trim()) { toast.error("Enter a form name."); return; }
     if (row.kind === "meta" && ![row.page_id, row.meta_form_id].every(n => /^[0-9]{1,40}$/.test(n || ""))) {
@@ -81,7 +98,7 @@ export default function ClientForms({ client, name }: { client: string; name: st
           <h3 className="font-semibold text-zinc-900 text-base">{name} · Connected forms</h3>
           <p className="text-xs text-zinc-500 mt-1">Each form sends leads to this client’s team.</p>
         </div>
-        <button className={btn} onClick={reload}>Refresh</button>
+        <button className={btn} onClick={() => void reload()}>Refresh</button>
         <button className={btn} disabled={!!draft} onClick={() => setDraft(empty("website"))}>+ Website form</button>
         <button className={primary} disabled={!!draft} onClick={() => setDraft(empty("meta"))}>+ Meta Instant Form</button>
       </div>
