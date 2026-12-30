@@ -7,9 +7,10 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta, timezone
 from database import get_db
-from models import Lead, LeadActivity, AdSpend, User, normalize_phone
+from models import Tenant, Lead, LeadActivity, AdSpend, User, normalize_phone
 from deps import get_current_tenant, get_current_user, require_tenant_admin
-from routing import lock_client, rotate, staff_ids, visible_leads, own_lead, insert_locked
+from routing import (lock_client, route_owner, staff_ids, visible_leads,
+                     own_lead, insert_locked, SOURCE_POOLS)
 import uuid
 
 router = APIRouter(prefix="/leads", tags=["leads"])
@@ -124,7 +125,7 @@ def create_lead(data: LeadCreate, user: User = Depends(get_current_user),
                 tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
     client = lock_client(db, tenant_id)
     lead, _ = insert_locked(db, client, Lead(name=data.name, phone=data.phone, email=data.email,
-                                            source="manual", notes=data.notes, status="new"))
+                                            source="manual", notes=data.notes, status="new"), actor=user)
     if user.role == "member" and lead.assigned_to != user.id:
         result = {"routed": True}
     else:
@@ -228,6 +229,53 @@ def cleanup_duplicates(admin: User = Depends(require_tenant_admin), tenant_id: s
 
 
 # ---- Team management (tenant_admin only) ----
+class RoutingSettings(BaseModel):
+    enabled: bool
+    version: int
+    web: list[str]
+    meta: list[str]
+
+
+def _public_rules(client, staff):
+    rules = client.lead_routing or {}
+    return {
+        "enabled": bool(rules.get("enabled")),
+        "version": rules.get("version", 0),
+        "web": [uid for uid in staff if uid in rules.get("web", [])],
+        "meta": [uid for uid in staff if uid in rules.get("meta", [])],
+    }
+
+
+@router.get("/team/routing")
+def get_routing(response: Response, admin: User = Depends(require_tenant_admin),
+                tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    client = db.get(Tenant, tenant_id)
+    if client is None:
+        raise HTTPException(404, "Account not found")
+    return _public_rules(client, staff_ids(db, tenant_id))
+
+
+@router.put("/team/routing")
+def set_routing(data: RoutingSettings, admin: User = Depends(require_tenant_admin),
+                tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
+    client = lock_client(db, tenant_id)
+    staff = staff_ids(db, tenant_id)
+    rules = client.lead_routing or {}
+    if data.version != rules.get("version", 0):
+        raise HTTPException(409, "Settings changed. Refresh the Team page.")
+    for group in (data.web, data.meta):
+        if len(set(group)) != len(group) or not set(group).issubset(staff):
+            raise HTTPException(422, "Choose active staff from this account only.")
+    client.lead_routing = {
+        "enabled": data.enabled, "version": data.version + 1,
+        "web": data.web, "meta": data.meta, "last": rules.get("last", {}),
+    }
+    result = _public_rules(client, staff)
+    db.commit()
+    return result
+
+
 @router.get("/team")
 def list_team(admin: User = Depends(require_tenant_admin), tenant_id: str = Depends(get_current_tenant), db: Session = Depends(get_db)):
     counts = dict(db.query(Lead.assigned_to, func.count(Lead.id)).filter_by(tenant_id=tenant_id)
@@ -280,13 +328,22 @@ def distribute(admin: User = Depends(require_tenant_admin), tenant_id: str = Dep
     staff = staff_ids(db, tenant_id)
     if not staff:
         raise HTTPException(409, "Add at least one active employee first")
-    batch = (db.query(Lead).filter_by(tenant_id=tenant_id, assigned_to=None)
-             .filter(Lead.status.notin_(["won", "lost"])).order_by(Lead.created_at, Lead.id)
-             .limit(1000).with_for_update().all())
+    q = (db.query(Lead).filter_by(tenant_id=tenant_id, assigned_to=None)
+         .filter(Lead.status.notin_(["won", "lost"])))
+    rules = client.lead_routing or {}
+    if rules.get("enabled"):
+        sources = [src for src, pool in SOURCE_POOLS.items()
+                   if set(staff).intersection(rules.get(pool, []))]
+        if not sources:
+            raise HTTPException(409, "Choose staff for at least one source first.")
+        q = q.filter(Lead.source.in_(sources))
+    batch = q.order_by(Lead.created_at, Lead.id).limit(1000).with_for_update().all()
+    assigned = 0
     for lead in batch:
-        lead.assigned_to = rotate(client, staff)
+        lead.assigned_to = route_owner(client, staff, lead.source)
+        assigned += int(lead.assigned_to is not None)
     db.commit()
-    return {"assigned": len(batch)}
+    return {"assigned": assigned}
 
 
 # ---- Reminders ----

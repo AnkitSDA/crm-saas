@@ -33,6 +33,7 @@ class Tenant(Base):
     is_active  = Column(Boolean, default=True)
     created_at = Column(DateTime, server_default=func.now())
     last_member_id = Column(String(36))
+    lead_routing = Column(JSON(none_as_null=True), nullable=True)
     access_mode = Column(String(20), default="active")
     monthly_rate= Column(Float, default=0)
     enabled_sources= Column(String(100), default="google_ads,meta_ads,website")

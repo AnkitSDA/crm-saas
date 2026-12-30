@@ -69,6 +69,8 @@ function useCache<T>(key: string) {
   }, [raw]);
 }
 
+type AssignmentRules = { enabled: boolean; version: number; web: string[]; meta: string[] };
+
 interface Member {
   id: string;
   full_name: string | null;
@@ -132,6 +134,10 @@ export default function TeamPage() {
   };
 
 
+  const [rules, setRules] = useState<AssignmentRules | null>(null);
+  const [draft, setDraft] = useState<AssignmentRules | null>(null);
+  const [rulesFailed, setRulesFailed] = useState(false);
+  const [savingRules, setSavingRules] = useState(false);
   const [distributing, setDistributing] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [fName, setFName] = useState("");
@@ -196,6 +202,11 @@ export default function TeamPage() {
     const { signal } = controller;
 
     void loadTenant(signal);
+    void api.get<AssignmentRules>("/leads/team/routing", { signal }).then(({ data }) => {
+      if (signal.aborted || localStorage.getItem("token") !== token) return;
+      setRules(data);
+      setRulesFailed(false);
+    }).catch(() => { if (!signal.aborted) setRulesFailed(true); });
 
     void loadTeam(signal).catch(() => {
       if (!signal.aborted) router.push("/dashboard");
@@ -207,13 +218,15 @@ export default function TeamPage() {
 
 
   async function distribute() {
-    if (!confirm("Assign up to 1,000 open, unassigned leads to active staff in turn? Existing owners and closed leads will stay unchanged.")) return;
+    if (!rules || draft || savingRules) return;
+    const scope = rules.enabled ? "Google Ads, Website and Meta Ads" : "all sources";
+    if (!confirm(`Assign up to 1,000 open, unassigned leads from ${scope} using saved rules? Leads with owners and closed leads will stay unchanged.`)) return;
     setDistributing(true);
     try {
       const result = await api.post("/leads/distribute");
       toast.success(`Assigned ${result.data.assigned} leads`);
       await loadTeam();
-    } catch { toast.error("Could not distribute leads. Refresh the team to check."); }
+    } catch (e) { toast.error(errorText(e, "Could not distribute leads. Refresh the team to check.")); }
     finally { setDistributing(false); }
   }
 
@@ -258,6 +271,38 @@ export default function TeamPage() {
 
   const admins = members.filter((m) => m.role === "tenant_admin");
   const staff = members.filter((m) => m.role === "member");
+  const active = staff.filter(m => m.is_active);
+  const config = draft ?? rules;
+  const hasPool = (key: "web" | "meta") => active.some(m => config?.[key].includes(m.id));
+  const editsLocked = savingRules || distributing || saving || !liveMembers || !rules;
+  const canDistribute = !!rules && !draft && !editsLocked && active.length > 0 &&
+    (!rules.enabled || hasPool("web") || hasPool("meta"));
+
+  function togglePool(key: "web" | "meta", id: string) {
+    if (!config) return;
+    const ids = config[key];
+    setDraft({ ...config, [key]: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id] });
+  }
+
+  async function saveRules() {
+    if (!draft || editsLocked) return;
+    if (!draft.enabled && rules?.enabled &&
+        !confirm("Use one rotation for all active staff again, including manual entries?")) return;
+    const selected = (key: "web" | "meta") => active.filter(m => draft[key].includes(m.id)).map(m => m.id);
+    const token = localStorage.getItem("token");
+    setSavingRules(true);
+    try {
+      const { data } = await api.put<AssignmentRules>("/leads/team/routing", {
+        ...draft, web: selected("web"), meta: selected("meta"),
+      });
+      if (token !== localStorage.getItem("token")) return;
+      setRules(data);
+      setDraft(null);
+      toast.success("Assignment settings saved");
+    } catch (e) { toast.error(errorText(e, "Could not save assignment settings.")); }
+    finally { setSavingRules(false); }
+  }
+
   const loginUrl = (typeof window !== "undefined" ? window.location.origin : "") + "/login";
 
   const showSkeleton = loading && members.length === 0;
@@ -277,7 +322,7 @@ export default function TeamPage() {
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-zinc-900 truncate">{m.full_name || "—"}</p>
           <p className="text-[12px] text-zinc-500 truncate">{m.email}</p>
-          {!isAdminRole && <p className="text-xs text-indigo-700">{m.owned} assigned · {m.is_active ? "In rotation" : "Inactive"}</p>}
+          {!isAdminRole && <p className="text-xs text-indigo-700">{m.owned} assigned · {m.is_active ? "Active" : "Inactive"}</p>}
         </div>
         <div className="hidden md:block text-[12px] text-zinc-400 w-32 text-right">Joined {joined(m.created_at)}</div>
         <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full border ${
@@ -288,7 +333,7 @@ export default function TeamPage() {
           {isAdminRole ? (
             <span className="text-[11px] text-zinc-300">Owner</span>
           ) : (
-            <button onClick={() => removeMember(m.id, m.full_name)}
+            <button disabled={editsLocked || !!draft} onClick={() => removeMember(m.id, m.full_name)}
               className="inline-flex items-center gap-1.5 text-[12px] font-medium text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition">
               <Icon d={ic.trash} size={13} />Remove
             </button>
@@ -304,7 +349,7 @@ export default function TeamPage() {
       <div className="bg-white/90 backdrop-blur border-b border-zinc-200/70 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 sticky top-0 z-20">
         <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900">Team</h1>
         <span className="text-[12px] text-zinc-500 bg-zinc-100 rounded-full px-2.5 py-0.5">{members.length} member{members.length !== 1 ? "s" : ""}</span>
-        <button onClick={openAdd}
+        <button disabled={editsLocked || !!draft} onClick={openAdd}
           className="ml-auto flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-white text-[13px] font-semibold px-4 py-2 rounded-lg shadow-sm transition">
           <Icon d={ic.plus} size={14} />Add Member
         </button>
@@ -324,13 +369,49 @@ export default function TeamPage() {
           ))}
         </div>
 
-        <section className="flex flex-wrap gap-4 items-center rounded-xl border border-zinc-200 bg-white px-5 py-4">
-          <div className="flex-1 min-w-48">
-            <h2 className="text-sm font-semibold">Automatic lead distribution</h2>
-            <p className="text-xs text-zinc-600 mt-1">New leads go to active staff in turn. Each employee sees only their own leads. Admins see the entire client account.</p>
-            <p className="text-xs text-zinc-500 mt-1">Use this button for older open leads or leads left without an owner. Up to 1,000 at a time.</p>
+        <section className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">Lead assignment</h2>
+            {rules && <span role="status" className="text-xs font-medium text-zinc-600">
+              {draft ? "Unsaved changes" : rules.enabled ? "By source" : "All active staff"}
+            </span>}
           </div>
-          <button disabled={distributing || !staff.some(m => m.is_active)} onClick={distribute} className="text-xs text-white font-medium rounded-lg bg-primary disabled:opacity-40 px-4 py-2">{distributing ? "Assigning…" : "Distribute unassigned leads"}</button>
+          {!config ? <p role="status" className="text-sm">
+            {rulesFailed ? "Could not load assignment rules. Refresh before making changes." : "Loading rules…"}
+          </p> : <>
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={config.enabled} disabled={editsLocked}
+                onChange={e => setDraft({ ...config, enabled: e.target.checked })} />
+              Assign leads by source
+            </label>
+            {config.enabled ? <>
+              <p className="text-xs text-zinc-600">Google Ads and website leads go to the same staff in turn. Meta leads rotate separately. Manual leads stay with the employee who adds them. Admin entries start unassigned.</p>
+              {active.map(m => (
+                <fieldset key={m.id} disabled={editsLocked} className="flex flex-wrap gap-x-6 gap-y-2 border-t border-zinc-100 pt-2 text-sm">
+                  <legend className="font-medium break-all">{m.full_name || m.email} <span className="text-xs font-normal text-zinc-500">{m.full_name && m.email}</span></legend>
+                  {(["web", "meta"] as const).map(key => (
+                    <label key={key} className="flex items-center gap-2 py-1">
+                      <input type="checkbox" checked={config[key].includes(m.id)} onChange={() => togglePool(key, m.id)} />
+                      {key === "web" ? "Google Ads + Website" : "Meta Ads"}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              {(!hasPool("web") || !hasPool("meta")) && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                {[!hasPool("web") && "Google Ads + Website", !hasPool("meta") && "Meta Ads"].filter(Boolean).join(" and ")} leads will stay unassigned until you select staff and save.
+              </p>}
+              <p className="text-xs text-zinc-600">Other sources stay unassigned. Adding a member does not change saved selections.</p>
+            </> : <p className="text-xs text-zinc-600">All active staff receive new leads in turn, including manual entries. To set up separate groups, save source routing before adding employees.</p>}
+            {draft && <div className="flex flex-wrap items-center gap-3 text-xs">
+              <button disabled={editsLocked} onClick={saveRules} className="rounded-lg bg-primary px-4 py-2 font-semibold text-white disabled:opacity-50">{savingRules ? "Saving…" : "Save rules"}</button>
+              <button disabled={savingRules} onClick={() => setDraft(null)} className="rounded-lg border px-4 py-2">Discard</button>
+              <span>Save or discard before changing the team.</span>
+            </div>}
+          </>}
+          <div className="flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
+            <p className="min-w-48 flex-1 text-xs text-zinc-600">Use saved rules for up to 1,000 open leads without an owner. Existing owners and closed leads stay unchanged.</p>
+            <button disabled={!canDistribute} onClick={distribute} className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{distributing ? "Assigning…" : "Distribute unassigned leads"}</button>
+          </div>
         </section>
         {/* Members */}
         <div className="bg-white border border-zinc-200/70 rounded-xl shadow-[0_1px_2px_rgba(16,16,16,0.04)] overflow-hidden">
@@ -362,9 +443,9 @@ export default function TeamPage() {
               </div>
               <p className="text-[14px] font-medium text-zinc-900">No staff members yet</p>
               <p className="text-[12.5px] text-zinc-500 mt-1 max-w-sm mx-auto">
-                Add employees to share new leads in turn. Each employee sees only their own leads.
+                Add employees, then check the assignment rules above. Employees see only their own leads.
               </p>
-              <button onClick={openAdd}
+              <button disabled={editsLocked || !!draft} onClick={openAdd}
                 className="mt-4 inline-flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-white text-[13px] font-semibold px-4 py-2 rounded-lg shadow-sm transition">
                 <Icon d={ic.plus} size={14} />Add first member
               </button>

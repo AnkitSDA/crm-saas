@@ -52,7 +52,35 @@ def own_lead(db, user, lead_id, writing=False):
     return lead
 
 
-def insert_locked(db, client, lead):
+SOURCE_POOLS = {"google_ads": "web", "website": "web", "meta_ads": "meta"}
+
+
+def route_owner(client, staff, source, *, actor=None):
+    """Caller must hold the tenant lock. No eligible member means unassigned."""
+    rules = client.lead_routing or {}
+    if not rules.get("enabled"):
+        return rotate(client, staff)
+    if source == "manual" and actor is not None and actor.role == "member":
+        if actor.tenant_id != client.id or actor.id not in staff:
+            raise HTTPException(403, "Active team membership required")
+        return actor.id
+    pool = SOURCE_POOLS.get(source)
+    if not pool:
+        return None
+    allowed = set(rules.get(pool, []))
+    eligible = [uid for uid in staff if uid in allowed]
+    if not eligible:
+        return None
+    last = rules.get("last", {})
+    previous = last.get(pool)
+    pos = eligible.index(previous) + 1 if previous in eligible else 0
+    owner = eligible[pos % len(eligible)]
+    # Replace the entire JSON value so SQLAlchemy persists the cursor.
+    client.lead_routing = {**rules, "last": {**last, pool: owner}}
+    return owner
+
+
+def insert_locked(db, client, lead, *, actor=None):
     """Caller holds lock_client until commit. Replays never advance the cursor."""
     intake_allowed(client)
     lead.tenant_id = client.id
@@ -68,7 +96,7 @@ def insert_locked(db, client, lead):
         ).first()
         if previous:
             return previous, False
-    lead.assigned_to = rotate(client, staff_ids(db, client.id))
+    lead.assigned_to = route_owner(client, staff_ids(db, client.id), lead.source, actor=actor)
     db.add(lead)
     db.flush()
     return lead, True
