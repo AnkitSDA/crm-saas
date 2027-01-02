@@ -94,21 +94,84 @@ def receive_form(payload: FormLeadIn, db: Session = Depends(get_db)):
             notes=payload.notes or payload.message, source=source, event_key=key, **attr))
 
 
-@router.post("/google")
-def receive_google_lead(data: dict, db: Session = Depends(get_db)):
+_google_log = logging.getLogger("uvicorn.error")
+
+
+async def _google_json(request: Request) -> dict:
+    """Read a JSON object only on this route. Never log the body, key or submitted fields."""
+    media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    kind = {
+        "": "missing", "text/plain": "plain", "application/octet-stream": "binary",
+        "application/x-www-form-urlencoded": "form",
+    }.get(media)
+    if media == "application/json" or (media.startswith("application/") and media.endswith("+json")):
+        kind = "json"
+    if not kind:
+        _google_log.warning("google_form rejected=unsupported_media")
+        raise HTTPException(415, "Expected a Google JSON payload")
+
+    buf = bytearray()
+    async for chunk in request.stream():
+        if len(buf) + len(chunk) > 1048576:
+            _google_log.warning("google_form rejected=body_size media=%s", kind)
+            raise HTTPException(413, "Google payload too large")
+        buf.extend(chunk)
+    try:
+        obj = json.loads(buf.decode("utf-8-sig"))
+    except (ValueError, RecursionError):
+        _google_log.warning("google_form rejected=invalid_json media=%s", kind)
+        raise HTTPException(422, "Invalid Google JSON") from None
+    if not isinstance(obj, dict):
+        _google_log.warning("google_form rejected=not_object media=%s", kind)
+        raise HTTPException(422, "Expected a Google JSON object")
+    if not isinstance(obj.get("google_key"), str) or not obj["google_key"] or "\x00" in obj["google_key"]:
+        _google_log.warning("google_form rejected=invalid_key_field media=%s", kind)
+        raise HTTPException(401, "Valid client key required")
+    _google_log.info("google_form parsed media=%s", kind)
+    return obj
+
+
+@router.post("/google", openapi_extra={"requestBody": {"required": True, "content": {
+    "application/json": {"schema": {"type": "object"}}}}})
+def receive_google_lead(data: dict = Depends(_google_json), db: Session = Depends(get_db)):
     tenant = client_for(db, data.get("google_key"))
-    if data.get("is_test"):
+    form = str(data.get("form_id") or "")
+    form = form if re.fullmatch(r"[0-9]{1,20}", form) else "unknown"
+    flag = data.get("is_test", False)
+    if isinstance(flag, str):
+        flag = flag.strip().lower()
+    if flag is True or flag == "true":
+        _google_log.info("google_form status=test form=%s", form)
         return {"status": "ok", "test": True}
-    fields = {c.get("column_id"): (c.get("string_value") or "").strip()
-              for c in (data.get("user_column_data") or [])}
+    if flag is not False and flag != "false":
+        _google_log.warning("google_form rejected=invalid_test_flag")
+        raise HTTPException(422, "Invalid Google test flag")
+    items = data.get("user_column_data")
+    if not isinstance(items, list):
+        _google_log.warning("google_form rejected=invalid_columns form=%s", form)
+        raise HTTPException(422, "Invalid Google lead columns")
+    fields = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = item.get("column_id") or item.get("column_name")
+        value = item.get("string_value")
+        if isinstance(key, str) and isinstance(value, str) and value.strip():
+            fields[key] = value.strip()
+    if not fields:
+        _google_log.warning("google_form rejected=empty_columns form=%s", form)
+        raise HTTPException(422, "Empty Google lead")
     external = str(data.get("lead_id") or "")
+    event_key = "google:" + external if external else None
     if len(external) > 210:
-        raise HTTPException(422, "Invalid Google lead ID")
+        from hashlib import sha256
+        event_key = "google-sha256:" + sha256(external.encode("utf-8")).hexdigest()
     tag = f"google_lead_id: {external}"
     if external:
         old = db.query(Lead).filter(Lead.tenant_id == tenant.id, Lead.event_key.is_(None),
                 Lead.source == "google_ads", Lead.notes.endswith(tag, autoescape=True)).first()
         if old:
+            _google_log.info("google_form status=legacy_duplicate form=%s", form)
             return {"status": "duplicate", "lead_id": old.id}
     name = fields.get("FULL_NAME") or " ".join(
         x for x in (fields.get("FIRST_NAME"), fields.get("LAST_NAME")) if x) or None
@@ -116,12 +179,15 @@ def receive_google_lead(data: dict, db: Session = Depends(get_db)):
     extra = [f"{k}: {v}" for k, v in fields.items() if k not in known and v]
     if external:
         extra.append(tag)
-    return save(db, tenant, Lead(name=name, phone=fields.get("PHONE_NUMBER"),
+    result = save(db, tenant, Lead(name=name, phone=fields.get("PHONE_NUMBER"),
         email=fields.get("EMAIL"), source="google_ads", notes="\n".join(extra) or None,
         utm_source="google", utm_medium="lead_form",
         utm_campaign=str(data.get("campaign_id") or "")[:255] or None,
         gclid=str(data.get("gcl_id") or "")[:255] or None,
-        event_key="google:" + external if external else None))
+        event_key=event_key))
+    _google_log.info(
+        "google_form status=%s id_len=%d form=%s", result["status"], len(external), form)
+    return result
 
 
 @router.get("/meta")
